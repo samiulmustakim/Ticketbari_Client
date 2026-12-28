@@ -1,5 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { MapPin, Clock, Sparkles, ArrowUpRight } from "lucide-react";
+
+function formatDeparture(value) {
+  if (!value) return "";
+  const str = String(value);
+  return str.includes("T") ? str.replace("T", " ").slice(0, 16) + " UTC" : str;
+}
 
 export default function TicketCard({ ticket, showRoute = false, showDeparture = false }) {
   const perks = Array.isArray(ticket.perks) ? ticket.perks.slice(0, 3) : [];
@@ -36,12 +44,15 @@ export default function TicketCard({ ticket, showRoute = false, showDeparture = 
           {showDeparture && ticket.departureDateTime && (
             <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
               <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-              <span>{new Date(ticket.departureDateTime).toLocaleString()}</span>
+              <span>{formatDeparture(ticket.departureDateTime)}</span>
             </p>
           )}
 
           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 pt-1">
-            <span>Available: <strong className="text-slate-900 dark:text-white">{ticket.quantity}</strong></span>
+            <span>
+              Available:{" "}
+              <strong className="text-slate-900 dark:text-white">{ticket.quantity}</strong>
+            </span>
             <span className="inline-flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-teal-500" />
               {perks.length ? perks.join(" • ") : "Standard"}

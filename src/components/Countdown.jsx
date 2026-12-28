@@ -3,25 +3,37 @@
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 
+function formatRemaining(targetDate, nowMs) {
+  const targetMs = new Date(targetDate).getTime();
+  if (Number.isNaN(targetMs)) {
+    return { expired: false, text: "Schedule pending" };
+  }
+
+  const diff = targetMs - nowMs;
+  if (diff <= 0) {
+    return { expired: true, text: "Departure Passed" };
+  }
+
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const mins = Math.floor((diff / (1000 * 60)) % 60);
+  const secs = Math.floor((diff / 1000) % 60);
+
+  return {
+    expired: false,
+    text: `${days}d ${hours}h ${mins}m ${secs}s`,
+  };
+}
+
 export default function Countdown({ targetDate, compact = false }) {
-  const [timeLeft, setTimeLeft] = useState({ expired: false, text: "Calculating..." });
+  const [timeLeft, setTimeLeft] = useState({
+    expired: false,
+    text: "Live countdown",
+  });
 
   useEffect(() => {
     const update = () => {
-      const diff = new Date(targetDate).getTime() - Date.now();
-      if (diff <= 0) {
-        setTimeLeft({ expired: true, text: "Departure Passed" });
-        return;
-      }
-      const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-      const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-      const mins = Math.floor((diff / (1000 * 60)) % 60);
-      const secs = Math.floor((diff / 1000) % 60);
-
-      setTimeLeft({
-        expired: false,
-        text: `${days}d ${hours}h ${mins}m ${secs}s`,
-      });
+      setTimeLeft(formatRemaining(targetDate, Date.now()));
     };
 
     update();

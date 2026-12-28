@@ -6,9 +6,6 @@ const nextConfig = {
       { protocol: "https", hostname: "i.ibb.co.com" },
     ],
   },
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
