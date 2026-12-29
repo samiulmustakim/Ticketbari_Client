@@ -10,10 +10,13 @@ import {
   ArrowLeft,
   Search,
   CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 
 function formatPaymentDate(value) {
   if (!value) return "—";
@@ -36,6 +39,7 @@ export default function TransactionHistoryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     if (authLoading) return;
@@ -54,19 +58,25 @@ export default function TransactionHistoryPage() {
 
       try {
         const activeToken =
-          token || (typeof window !== "undefined" ? localStorage.getItem("ticketbari_token") : null);
+          token ||
+          (typeof window !== "undefined"
+            ? localStorage.getItem("ticketbari_token")
+            : null);
 
         const headers = {
           ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
         };
 
         const endpoints = [
+          `${API_BASE}/api/payments/transactions`,
           `${API_BASE}/api/payments/history?email=${encodeURIComponent(user.email)}`,
           `${API_BASE}/api/payments/user?email=${encodeURIComponent(user.email)}`,
           `${API_BASE}/api/bookings/user?email=${encodeURIComponent(user.email)}`,
         ];
 
         let list = [];
+        let matchedAny = false;
+
         for (const url of endpoints) {
           const res = await fetch(url, {
             credentials: "include",
@@ -74,10 +84,16 @@ export default function TransactionHistoryPage() {
             cache: "no-store",
           });
           if (!res.ok) continue;
+
+          matchedAny = true;
           const data = await res.json().catch(() => null);
           const raw = Array.isArray(data)
             ? data
-            : data?.transactions || data?.payments || data?.bookings || data?.data || [];
+            : data?.transactions ||
+              data?.payments ||
+              data?.bookings ||
+              data?.data ||
+              [];
 
           if (url.includes("/bookings/")) {
             list = raw.filter(
@@ -87,6 +103,10 @@ export default function TransactionHistoryPage() {
             list = raw;
           }
           break;
+        }
+
+        if (!matchedAny) {
+          throw new Error("Could not reach transactions API endpoint.");
         }
 
         const normalized = list.map((tx, idx) => {
@@ -101,16 +121,25 @@ export default function TransactionHistoryPage() {
               `TXN-${String(idx + 1).padStart(4, "0")}`,
             amount: Number(tx.amount ?? tx.totalPrice ?? tx.price ?? 0),
             ticketTitle:
-              tx.ticketTitle || ticketObj.title || tx.title || "TicketBari Booking",
+              tx.ticketTitle ||
+              ticketObj.title ||
+              tx.title ||
+              "TicketBari Booking",
             paymentDate:
-              tx.paidAt || tx.paymentDate || tx.createdAt || tx.updatedAt || null,
+              tx.paidAt ||
+              tx.paymentDate ||
+              tx.createdAt ||
+              tx.updatedAt ||
+              null,
             status: String(tx.status || "paid").toLowerCase(),
           };
         });
 
         if (active) setTransactions(normalized);
       } catch (err) {
-        if (active) setError(err?.message || "Failed to load transaction history.");
+        if (active) {
+          setError(err?.message || "Failed to load transaction history.");
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -120,7 +149,7 @@ export default function TransactionHistoryPage() {
     return () => {
       active = false;
     };
-  }, [authLoading, user?.email, token]);
+  }, [authLoading, user?.email, token, reloadTick]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -141,7 +170,9 @@ export default function TransactionHistoryPage() {
     return (
       <div className="min-h-[60vh] flex items-center justify-center gap-2 text-slate-500">
         <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
-        <span className="text-sm font-medium">Loading transaction history...</span>
+        <span className="text-sm font-medium">
+          Loading transaction history...
+        </span>
       </div>
     );
   }
@@ -165,9 +196,20 @@ export default function TransactionHistoryPage() {
           </p>
         </div>
 
-        <div className="glass-panel rounded-2xl px-5 py-3 border border-white/10 text-right">
-          <p className="text-xs text-slate-500">Total Paid</p>
-          <p className="text-2xl font-extrabold text-teal-600">৳{totalSpent}</p>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setReloadTick((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            <RefreshCw className="w-4 h-4" /> Reload
+          </button>
+          <div className="glass-panel rounded-2xl px-5 py-3 border border-white/10 text-right">
+            <p className="text-xs text-slate-500">Total Paid</p>
+            <p className="text-2xl font-extrabold text-teal-600">
+              ৳{totalSpent}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -221,8 +263,12 @@ export default function TransactionHistoryPage() {
                     <td className="py-3.5 px-5 font-mono text-xs font-semibold text-teal-700 dark:text-teal-300">
                       {tx.transactionId}
                     </td>
-                    <td className="py-3.5 px-5 font-semibold">{tx.ticketTitle}</td>
-                    <td className="py-3.5 px-5 font-extrabold">৳{tx.amount}</td>
+                    <td className="py-3.5 px-5 font-semibold">
+                      {tx.ticketTitle}
+                    </td>
+                    <td className="py-3.5 px-5 font-extrabold">
+                      ৳{tx.amount}
+                    </td>
                     <td className="py-3.5 px-5 text-slate-600 dark:text-slate-300">
                       {formatPaymentDate(tx.paymentDate)}
                     </td>

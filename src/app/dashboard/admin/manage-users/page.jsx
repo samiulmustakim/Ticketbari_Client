@@ -1,238 +1,298 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Check, XCircle, Search, MapPin, Ticket } from "lucide-react";
-import api from "@/lib/api";
-import DashboardShell from "@/components/DashboardShell";
+import React, { useEffect, useMemo, useState } from "react";
+import { Search, ShieldCheck, UserX, CheckCircle2, RefreshCw } from "lucide-react";
 
-const STATUS_STYLE = {
-  pending: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
-  approved: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
-  rejected: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
-};
+function getStoredToken() {
+  if (typeof window === "undefined") return "";
+  return (
+    localStorage.getItem("token") ||
+    localStorage.getItem("accessToken") ||
+    localStorage.getItem("ticketbari_token") ||
+    ""
+  );
+}
 
-export default function ManageTicketsPage() {
-  const [tickets, setTickets] = useState([]);
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export default function ManageUsersPage() {
+  const [users, setUsers] = useState([]);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
   const [busyId, setBusyId] = useState("");
-  const [banner, setBanner] = useState({ type: "", text: "" });
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  const loadTickets = async () => {
+  const fetchUsers = async () => {
     setLoading(true);
+    setError("");
+
     try {
-      const { data } = await api.get("/api/admin/tickets");
-      setTickets(data.tickets || []);
-    } catch (err) {
-      setBanner({
-        type: "error",
-        text: err?.response?.data?.message || "Failed to load tickets.",
+      const token = getStoredToken();
+      const res = await fetch(`${API_BASE}/api/admin/users`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
       });
-      setTickets([]);
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || `Failed to load users (${res.status})`);
+      }
+
+      const list = Array.isArray(data)
+        ? data
+        : data.users || data.data || [];
+      setUsers(list);
+    } catch (err) {
+      setError(err?.message || "Could not load users.");
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadTickets();
+    fetchUsers();
   }, []);
 
-  const handleVerify = async (id, status) => {
-    setBusyId(id);
-    setBanner({ type: "", text: "" });
+  const handleRoleChange = async (userId, nextRole) => {
+    setBusyId(userId);
+    setError("");
+    setMessage("");
+
     try {
-      await api.patch(`/api/admin/tickets/${id}/verify`, { status });
-      setBanner({ type: "success", text: `Ticket marked as ${status}.` });
-      await loadTickets();
-    } catch (err) {
-      setBanner({
-        type: "error",
-        text: err?.response?.data?.message || "Verification failed.",
+      const token = getStoredToken();
+      const res = await fetch(`${API_BASE}/api/admin/users/${userId}/role`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ role: nextRole }),
       });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Role update failed.");
+      }
+
+      setUsers((prev) =>
+        prev.map((u) => (u._id === userId ? { ...u, role: nextRole } : u))
+      );
+      setMessage("User role updated.");
+    } catch (err) {
+      setError(err?.message || "Could not update role.");
     } finally {
       setBusyId("");
     }
   };
 
-  const counts = useMemo(() => {
-    return {
-      total: tickets.length,
-      pending: tickets.filter((t) => t.verificationStatus === "pending").length,
-      approved: tickets.filter((t) => t.verificationStatus === "approved").length,
-      rejected: tickets.filter((t) => t.verificationStatus === "rejected").length,
-    };
-  }, [tickets]);
+  const handleStatusToggle = async (user) => {
+    const nextStatus = user.status === "blocked" ? "active" : "blocked";
+    setBusyId(user._id);
+    setError("");
+    setMessage("");
 
-  const filtered = useMemo(() => {
-    return tickets.filter((t) => {
-      const matchesFilter = filter === "all" || t.verificationStatus === filter;
-      const hay = `${t.title} ${t.vendorName} ${t.vendorEmail} ${t.fromLocation} ${t.toLocation}`.toLowerCase();
-      return matchesFilter && hay.includes(query.trim().toLowerCase());
+    try {
+      const token = getStoredToken();
+      const res = await fetch(`${API_BASE}/api/admin/users/${user._id}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Status update failed.");
+      }
+
+      setUsers((prev) =>
+        prev.map((u) => (u._id === user._id ? { ...u, status: nextStatus } : u))
+      );
+      setMessage(
+        nextStatus === "blocked" ? "User blocked." : "User reactivated."
+      );
+    } catch (err) {
+      setError(err?.message || "Could not update status.");
+    } finally {
+      setBusyId("");
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return users.filter((u) => {
+      const roleMatch = roleFilter === "all" || u.role === roleFilter;
+      const textMatch =
+        !q ||
+        String(u.name || "").toLowerCase().includes(q) ||
+        String(u.email || "").toLowerCase().includes(q) ||
+        String(u.role || "").toLowerCase().includes(q);
+      return roleMatch && textMatch;
     });
-  }, [tickets, filter, query]);
+  }, [users, search, roleFilter]);
 
   return (
-    <DashboardShell requiredRole="admin">
-      <div className="space-y-6">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-teal-600">Moderation Queue</p>
-            <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">Manage Tickets</h1>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5 text-center">
-            <div className="glass-panel rounded-2xl px-4 py-2">
-              <p className="text-[11px] uppercase text-slate-500 font-bold">Pending</p>
-              <p className="text-lg font-extrabold text-amber-500">{counts.pending}</p>
-            </div>
-            <div className="glass-panel rounded-2xl px-4 py-2">
-              <p className="text-[11px] uppercase text-slate-500 font-bold">Approved</p>
-              <p className="text-lg font-extrabold text-emerald-500">{counts.approved}</p>
-            </div>
-            <div className="glass-panel rounded-2xl px-4 py-2">
-              <p className="text-[11px] uppercase text-slate-500 font-bold">Rejected</p>
-              <p className="text-lg font-extrabold text-rose-500">{counts.rejected}</p>
-            </div>
-          </div>
+    <div className="space-y-5 text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold">Manage Users</h1>
+          <p className="text-xs text-slate-400">
+            View accounts, update roles, and block or unblock users.
+          </p>
         </div>
 
-        {/* Filter & Search Bar */}
-        <div className="glass-panel rounded-3xl p-4 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title, vendor, or route..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300/80 dark:border-slate-700/80 bg-white/70 dark:bg-slate-900/70 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-            />
-          </div>
+        <button
+          type="button"
+          onClick={fetchUsers}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </button>
+      </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {["all", "pending", "approved", "rejected"].map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setFilter(tab)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold capitalize transition ${
-                  filter === tab
-                    ? "bg-teal-600 text-white shadow-sm"
-                    : "bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70"
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, email, or role..."
+            className="w-full rounded-xl border border-slate-800 bg-slate-950/80 py-2.5 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
+          />
         </div>
 
-        {banner.text && (
-          <div
-            className={`px-4 py-3 rounded-2xl text-sm font-semibold border ${
-              banner.type === "error"
-                ? "bg-rose-500/10 border-rose-500/30 text-rose-600"
-                : "bg-emerald-500/10 border-emerald-500/30 text-emerald-600"
-            }`}
-          >
-            {banner.text}
-          </div>
-        )}
-
-        <div className="glass-panel rounded-3xl overflow-x-auto shadow-xl">
-          {loading ? (
-            <div className="flex justify-center py-16">
-              <div className="w-10 h-10 rounded-full border-4 border-teal-600 border-t-transparent animate-spin" />
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="p-12 text-center text-slate-500 flex flex-col items-center gap-2">
-              <Ticket className="w-7 h-7 text-slate-400" />
-              <span>No tickets match your current filter.</span>
-            </div>
-          ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="border-b border-slate-200/80 dark:border-slate-800 text-[11px] uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="py-4 px-5">Ticket &amp; Route</th>
-                  <th className="py-4 px-5">Vendor</th>
-                  <th className="py-4 px-5">Fare / Seats</th>
-                  <th className="py-4 px-5">Status</th>
-                  <th className="py-4 px-5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/70">
-                {filtered.map((t) => {
-                  const isBusy = busyId === t._id;
-                  return (
-                    <tr
-                      key={t._id}
-                      className="hover:bg-teal-500/[0.04] transition-colors"
-                    >
-                      <td className="py-4 px-5">
-                        <div className="flex items-center gap-3.5">
-                          <img
-                            src={t.image || "https://i.ibb.co/4pDNDk1/avatar.png"}
-                            alt={t.title}
-                            className="w-12 h-12 rounded-2xl object-cover shrink-0 border border-slate-200 dark:border-slate-800"
-                          />
-                          <div>
-                            <p className="font-bold line-clamp-1">{t.title}</p>
-                            <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                              <MapPin className="w-3.5 h-3.5 text-teal-600" />
-                              <span>
-                                {t.fromLocation} → {t.toLocation} • {t.transportType}
-                              </span>
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="py-4 px-5">
-                        <p className="font-semibold text-xs">{t.vendorName}</p>
-                        <p className="text-xs text-slate-500">{t.vendorEmail}</p>
-                      </td>
-                      <td className="py-4 px-5 whitespace-nowrap">
-                        <p className="font-extrabold text-teal-600">${t.price}</p>
-                        <p className="text-xs text-slate-500">{t.quantity} left</p>
-                      </td>
-                      <td className="py-4 px-5">
-                        <span
-                          className={`inline-flex px-3 py-1 rounded-full text-xs font-bold capitalize border ${
-                            STATUS_STYLE[t.verificationStatus] || ""
-                          }`}
-                        >
-                          {t.verificationStatus}
-                        </span>
-                      </td>
-                      <td className="py-4 px-5 text-right whitespace-nowrap space-x-2">
-                        <button
-                          type="button"
-                          disabled={isBusy || t.verificationStatus === "approved"}
-                          onClick={() => handleVerify(t._id, "approved")}
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition disabled:opacity-40"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          <span>Approve</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy || t.verificationStatus === "rejected"}
-                          onClick={() => handleVerify(t._id, "rejected")}
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition disabled:opacity-40"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          <span>Reject</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+        <div className="flex items-center gap-1.5">
+          {["all", "user", "vendor", "admin"].map((role) => (
+            <button
+              key={role}
+              type="button"
+              onClick={() => setRoleFilter(role)}
+              className={`rounded-xl px-3 py-2 text-xs font-semibold capitalize transition ${
+                roleFilter === role
+                  ? "bg-emerald-500 text-slate-950"
+                  : "border border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800"
+              }`}
+            >
+              {role}
+            </button>
+          ))}
         </div>
       </div>
-    </DashboardShell>
+
+      {error && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-200">
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/50 px-4 py-3 text-sm text-emerald-200">
+          {message}
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-950/70">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-slate-800 bg-slate-900/70 text-[11px] uppercase tracking-wider text-slate-400">
+            <tr>
+              <th className="px-4 py-3">User</th>
+              <th className="px-4 py-3">Role</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/70">
+            {loading ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-10 text-center text-slate-400">
+                  Loading users...
+                </td>
+              </tr>
+            ) : filteredUsers.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="px-4 py-10 text-center text-slate-400">
+                  No users found.
+                </td>
+              </tr>
+            ) : (
+              filteredUsers.map((user) => {
+                const isBlocked = user.status === "blocked";
+                const isBusy = busyId === user._id;
+
+                return (
+                  <tr key={user._id} className="hover:bg-slate-900/40">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-100">
+                        {user.name || "Unnamed User"}
+                      </p>
+                      <p className="text-xs text-slate-400">{user.email}</p>
+                    </td>
+
+                    <td className="px-4 py-3">
+                      <select
+                        value={user.role || "user"}
+                        disabled={isBusy}
+                        onChange={(e) => handleRoleChange(user._id, e.target.value)}
+                        className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-100 focus:border-emerald-500 focus:outline-none disabled:opacity-50"
+                      >
+                        <option value="user">user</option>
+                        <option value="vendor">vendor</option>
+                        <option value="admin">admin</option>
+                      </select>
+                    </td>
+
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          isBlocked
+                            ? "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                            : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                        }`}
+                      >
+                        {isBlocked ? (
+                          <UserX className="h-3.5 w-3.5" />
+                        ) : (
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        )}
+                        {isBlocked ? "blocked" : "active"}
+                      </span>
+                    </td>
+
+                    <td className="px-4 py-3 text-right">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleStatusToggle(user)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                          isBlocked
+                            ? "bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30"
+                            : "bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+                        }`}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        {isBusy
+                          ? "Saving..."
+                          : isBlocked
+                          ? "Unblock"
+                          : "Block"}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
