@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Upload, User, Mail, Lock, Sparkles } from "lucide-react";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
+import { Upload, User, Mail, Lock, Sparkles, ArrowRight } from "lucide-react";
 
 const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const cardRef = useRef(null);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,6 +20,14 @@ export default function RegisterPage() {
   const [previewUrl, setPreviewUrl] = useState(DEFAULT_AVATAR);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
 
   function handleFileChange(e) {
     const file = e.target.files?.[0];
@@ -49,7 +60,9 @@ export default function RegisterPage() {
     setSubmitting(true);
 
     try {
-      const photoURL = imageFile ? await uploadToImgBB(imageFile) : DEFAULT_AVATAR;
+      const photoURL = imageFile
+        ? await uploadToImgBB(imageFile)
+        : DEFAULT_AVATAR;
 
       const res = await fetch(`${API_BASE}/api/auth/register`, {
         method: "POST",
@@ -86,94 +99,123 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-4 py-12">
-      <div className="glass-panel w-full max-w-md rounded-3xl p-8 space-y-6">
-        <div className="text-center space-y-1">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-600 bg-teal-500/10 px-3 py-1 rounded-full">
-            <Sparkles className="w-3.5 h-3.5" /> TicketBari Account
-          </span>
-          <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
-          <p className="text-sm text-slate-500">Add a profile photo so it shows across your dashboard</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex flex-col items-center gap-3">
-            <img
-              src={previewUrl}
-              alt="Profile preview"
-              className="w-24 h-24 rounded-full object-cover border-2 border-teal-500 shadow-md"
-            />
-            <label className="cursor-pointer inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-xl bg-slate-900 text-white hover:bg-teal-600 transition">
-              <Upload className="w-3.5 h-3.5" />
-              <span>Choose Photo</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </label>
-          </div>
-
-          <div className="relative">
-            <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-            <input
-              type="text"
-              required
-              placeholder="Full name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm"
-            />
-          </div>
-
-          <div className="relative">
-            <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-            <input
-              type="email"
-              required
-              placeholder="Email address"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm"
-            />
-          </div>
-
-          <div className="relative">
-            <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
-            <input
-              type="password"
-              required
-              minLength={6}
-              placeholder="Password (min 6 chars)"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm"
-            />
-          </div>
-
-          {error && (
-            <p className="text-xs font-medium text-rose-500 bg-rose-500/10 px-3 py-2 rounded-xl">
-              {error}
+    <MotionConfig reducedMotion="user">
+      <main className="flex min-h-[85vh] items-center justify-center px-4 py-12">
+        <motion.div
+          ref={cardRef}
+          onMouseMove={handleMouseMove}
+          initial={{ opacity: 0, y: 36, scale: 0.96, filter: "blur(8px)" }}
+          animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          className="aurora-card w-full max-w-md space-y-6 p-8"
+        >
+          <div className="relative z-10 space-y-1.5 text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/25 bg-violet-500/10 px-3 py-1 text-xs font-bold text-violet-700 dark:border-fuchsia-400/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-300">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-300" />
+              TicketBari Account
+            </span>
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+              Create your <span className="text-gradient-aurora">account</span>
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Add a profile photo so it shows across your dashboard
             </p>
-          )}
+          </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="premium-btn w-full py-3 rounded-2xl text-sm font-semibold disabled:opacity-60"
-          >
-            {submitting ? "Creating account..." : "Register"}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} className="relative z-10 space-y-4">
+            <div className="flex flex-col items-center gap-3">
+              <motion.div whileHover={{ scale: 1.06 }} className="relative">
+                <div className="absolute -inset-1 rounded-full bg-gradient-to-tr from-fuchsia-500 via-violet-500 to-teal-400 opacity-75 blur-sm" />
+                <img
+                  src={previewUrl}
+                  alt="Profile preview"
+                  className="relative h-24 w-24 rounded-full border-2 border-white/80 object-cover shadow-lg dark:border-slate-900"
+                />
+              </motion.div>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-900/15 bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-violet-600 dark:border-white/15 dark:bg-white/[0.08] dark:hover:bg-fuchsia-600">
+                <Upload className="h-3.5 w-3.5" />
+                <span>Choose Photo</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+              </label>
+            </div>
 
-        <p className="text-center text-xs text-slate-500">
-          Already have an account?{" "}
-          <Link href="/login" className="text-teal-600 font-semibold hover:underline">
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </main>
+            <div className="relative">
+              <User className="absolute top-3.5 left-3.5 h-4 w-4 text-violet-500 dark:text-fuchsia-400" />
+              <input
+                type="text"
+                required
+                placeholder="Full name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
+              />
+            </div>
+
+            <div className="relative">
+              <Mail className="absolute top-3.5 left-3.5 h-4 w-4 text-teal-500 dark:text-teal-400" />
+              <input
+                type="email"
+                required
+                placeholder="Email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
+              />
+            </div>
+
+            <div className="relative">
+              <Lock className="absolute top-3.5 left-3.5 h-4 w-4 text-amber-500 dark:text-amber-300" />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Password (min 6 chars)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
+              />
+            </div>
+
+            <AnimatePresence>
+              {error && (
+                <motion.p
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-600 dark:text-rose-300"
+                >
+                  {error}
+                </motion.p>
+              )}
+            </AnimatePresence>
+
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.98 }}
+              disabled={submitting}
+              className="premium-btn flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold disabled:opacity-60"
+            >
+              <span>{submitting ? "Creating account..." : "Register"}</span>
+              <ArrowRight className="h-4 w-4" />
+            </motion.button>
+          </form>
+
+          <p className="relative z-10 text-center text-xs text-slate-600 dark:text-slate-400">
+            Already have an account?{" "}
+            <Link
+              href="/login"
+              className="font-bold text-violet-600 hover:underline dark:text-fuchsia-300"
+            >
+              Sign in
+            </Link>
+          </p>
+        </motion.div>
+      </main>
+    </MotionConfig>
   );
 }

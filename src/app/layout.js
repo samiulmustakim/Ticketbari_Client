@@ -11,8 +11,28 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className="min-h-screen flex flex-col antialiased">
+    <html
+      lang="en"
+      className="dark"
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              try {
+                var t = localStorage.getItem("theme");
+                if (t === "light") document.documentElement.classList.remove("dark");
+                else document.documentElement.classList.add("dark");
+              } catch (e) {
+                document.documentElement.classList.add("dark");
+              }
+            `,
+          }}
+        />
+      </head>
+      <body className="min-h-screen flex flex-col antialiased bg-[#060312] text-slate-100">
         <AuthProvider>
           <PointerTrail />
           <Navbar />

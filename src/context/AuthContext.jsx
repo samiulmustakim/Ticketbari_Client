@@ -1,25 +1,44 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
 
 const AuthContext = createContext(null);
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
+
+function normalizeRole(role) {
+  const value = String(role || "user").toLowerCase().trim();
+  if (value === "admin" || value === "vendor" || value === "user") {
+    return value;
+  }
+  return "user";
+}
 
 function normalizeUser(raw) {
   if (!raw) return null;
   const photoURL = raw.photoURL || raw.avatar || raw.image || DEFAULT_AVATAR;
+  const role = normalizeRole(raw.role);
   return {
     ...raw,
     photoURL,
     avatar: photoURL,
-    role: raw.role || "user",
+    role,
   };
 }
 
 export function resolveDashboardPath(role) {
-  if (role === "admin") return "/dashboard/admin";
-  if (role === "vendor") return "/dashboard/vendor";
+  const normalized = normalizeRole(role);
+  if (normalized === "admin") return "/dashboard/admin";
+  if (normalized === "vendor") return "/dashboard/vendor";
   return "/dashboard/user/profile";
 }
 
@@ -27,6 +46,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [authSyncing, setAuthSyncing] = useState(false);
 
   const persistAuth = useCallback((nextUser, nextToken) => {
     const normalized = normalizeUser(nextUser);
@@ -39,7 +59,7 @@ export function AuthProvider({ children }) {
         localStorage.removeItem("ticketbari_user");
       }
 
-      if (nextToken) {
+      if (typeof nextToken === "string" && nextToken.length > 0) {
         setToken(nextToken);
         localStorage.setItem("ticketbari_token", nextToken);
       } else if (nextToken === null) {
@@ -68,8 +88,12 @@ export function AuthProvider({ children }) {
 
   const refreshProfile = useCallback(async () => {
     const activeToken =
-      token || (typeof window !== "undefined" ? localStorage.getItem("ticketbari_token") : null);
+      token ||
+      (typeof window !== "undefined"
+        ? localStorage.getItem("ticketbari_token")
+        : null);
 
+    setAuthSyncing(true);
     try {
       const res = await fetch(`${API_BASE}/api/auth/me`, {
         credentials: "include",
@@ -83,21 +107,25 @@ export function AuthProvider({ children }) {
         return normalizeUser(fetchedUser);
       }
     } catch {
-      // লোকাল স্টেট ঠিক রাখুন
+      return null;
+    } finally {
+      setAuthSyncing(false);
     }
     return null;
   }, [persistAuth, token]);
 
   const logout = useCallback(async () => {
+    setAuthSyncing(true);
     try {
       await fetch(`${API_BASE}/api/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
     } catch {
-      // ইগনোর
+    } finally {
+      persistAuth(null, null);
+      setAuthSyncing(false);
     }
-    persistAuth(null, null);
   }, [persistAuth]);
 
   const getDashboardPath = useCallback(
@@ -105,24 +133,35 @@ export function AuthProvider({ children }) {
     [user?.role]
   );
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        token,
-        loading,
-        apiBase: API_BASE,
-        defaultAvatar: DEFAULT_AVATAR,
-        setUser: (u) => persistAuth(u, token),
-        persistAuth,
-        refreshProfile,
-        logout,
-        getDashboardPath,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({
+      user,
+      token,
+      loading,
+      authSyncing,
+      isAuthenticated: Boolean(user),
+      role: user?.role || "user",
+      apiBase: API_BASE,
+      defaultAvatar: DEFAULT_AVATAR,
+      setUser: (u) => persistAuth(u, token),
+      persistAuth,
+      refreshProfile,
+      logout,
+      getDashboardPath,
+    }),
+    [
+      user,
+      token,
+      loading,
+      authSyncing,
+      persistAuth,
+      refreshProfile,
+      logout,
+      getDashboardPath,
+    ]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

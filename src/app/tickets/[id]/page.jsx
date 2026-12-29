@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   ArrowLeft,
   Bus,
@@ -16,61 +17,84 @@ import {
   AlertCircle,
   Loader2,
   X,
+  Sparkles,
+  ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/utils";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(
-  /\/+$/,
-  ""
-);
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 const DEFAULT_TICKET_IMG = "https://i.ibb.co/4pDNDk1/avatar.png";
 
 function getStoredToken(contextToken, contextUser) {
   const candidates = [contextToken, contextUser?.token];
 
   if (typeof window !== "undefined") {
-    const keys = ["ticketbari_token", "token", "accessToken", "authToken", "jwt"];
+    const keys = [
+      "ticketbari_token",
+      "token",
+      "accessToken",
+      "authToken",
+      "jwt",
+    ];
     for (const k of keys) {
       candidates.push(window.localStorage.getItem(k));
       candidates.push(window.sessionStorage.getItem(k));
     }
 
     try {
-      const rawUser = window.localStorage.getItem("user") || window.localStorage.getItem("ticketbari_user");
+      const rawUser =
+        window.localStorage.getItem("user") ||
+        window.localStorage.getItem("ticketbari_user");
       if (rawUser) {
         const parsed = JSON.parse(rawUser);
         candidates.push(parsed?.token, parsed?.accessToken);
       }
     } catch {
-      // ignore invalid JSON
+      return null;
     }
   }
 
   for (const raw of candidates) {
     if (!raw || typeof raw !== "string") continue;
     const cleaned = raw.replace(/^Bearer\s+/i, "").trim();
-    if (cleaned && cleaned !== "null" && cleaned !== "undefined" && cleaned.split(".").length === 3) {
+    if (
+      cleaned &&
+      cleaned !== "null" &&
+      cleaned !== "undefined" &&
+      cleaned.split(".").length === 3
+    ) {
       return cleaned;
     }
   }
   return null;
 }
 
-function TransportIcon({ type }) {
+function TransportIcon({ type, className = "w-4 h-4" }) {
   const key = String(type || "").toLowerCase();
-  if (key.includes("train")) return <Train className="w-4 h-4" />;
-  if (key.includes("launch") || key.includes("ship") || key.includes("ferry")) {
-    return <Ship className="w-4 h-4" />;
+  if (key.includes("train")) return <Train className={className} />;
+  if (
+    key.includes("launch") ||
+    key.includes("ship") ||
+    key.includes("ferry")
+  ) {
+    return <Ship className={className} />;
   }
-  if (key.includes("plane") || key.includes("flight") || key.includes("air")) {
-    return <Plane className="w-4 h-4" />;
+  if (
+    key.includes("plane") ||
+    key.includes("flight") ||
+    key.includes("air")
+  ) {
+    return <Plane className={className} />;
   }
-  return <Bus className="w-4 h-4" />;
+  return <Bus className={className} />;
 }
 
 function getCountdownParts(departureValue, nowMs) {
   if (!departureValue) {
-    return { expired: false, text: "Departure countdown unavailable" };
+    return { expired: false, text: "Departure countdown unavailable", units: [] };
   }
   const raw =
     typeof departureValue === "object" && departureValue?.$date
@@ -78,12 +102,12 @@ function getCountdownParts(departureValue, nowMs) {
       : departureValue;
   const target = new Date(raw).getTime();
   if (Number.isNaN(target)) {
-    return { expired: false, text: "Departure countdown unavailable" };
+    return { expired: false, text: "Departure countdown unavailable", units: [] };
   }
 
   const diff = target - nowMs;
   if (diff <= 0) {
-    return { expired: true, text: "Departure time passed" };
+    return { expired: true, text: "Departure time passed", units: [] };
   }
 
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
@@ -94,6 +118,12 @@ function getCountdownParts(departureValue, nowMs) {
   return {
     expired: false,
     text: `${days}d : ${hours}h : ${minutes}m : ${seconds}s`,
+    units: [
+      { label: "Days", value: String(days).padStart(2, "0") },
+      { label: "Hours", value: String(hours).padStart(2, "0") },
+      { label: "Mins", value: String(minutes).padStart(2, "0") },
+      { label: "Secs", value: String(seconds).padStart(2, "0") },
+    ],
   };
 }
 
@@ -101,6 +131,7 @@ export default function TicketDetailsPage() {
   const params = useParams();
   const router = useRouter();
   const { user, token, loading: authLoading, logout } = useAuth();
+  const cardRef = useRef(null);
 
   const ticketId = params?.id;
 
@@ -142,7 +173,8 @@ export default function TicketDetailsPage() {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           throw new Error(
-            data?.message || `Ticket not found or failed to load (${res.status}).`
+            data?.message ||
+              `Ticket not found or failed to load (${res.status}).`
           );
         }
 
@@ -188,6 +220,14 @@ export default function TicketDetailsPage() {
       .filter(Boolean);
   }, [ticket]);
 
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
+
   async function handleConfirmBooking(e) {
     e.preventDefault();
     setBookingError("");
@@ -199,7 +239,9 @@ export default function TicketDetailsPage() {
       return;
     }
     if (qty > availableQty) {
-      setBookingError(`Booking quantity can't be greater than ${availableQty}.`);
+      setBookingError(
+        `Booking quantity can't be greater than ${availableQty}.`
+      );
       return;
     }
     if (countdown.expired) {
@@ -233,7 +275,9 @@ export default function TicketDetailsPage() {
       if (!res.ok) {
         if (res.status === 401) {
           setBookingError(
-            `${data?.message || "Unauthorized: Invalid token"} — Please log out and log in again.`
+            `${
+              data?.message || "Unauthorized: Invalid token"
+            } — Please log out and log in again.`
           );
         } else {
           setBookingError(data?.message || "Failed to submit booking.");
@@ -254,25 +298,25 @@ export default function TicketDetailsPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-[65vh] flex items-center justify-center gap-2 text-slate-500">
-        <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
-        <span className="text-sm font-medium">Loading ticket details...</span>
+      <div className="flex min-h-[65vh] flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
+        <Loader2 className="h-8 w-8 animate-spin text-fuchsia-500" />
+        <span className="text-sm font-semibold">Loading ticket details...</span>
       </div>
     );
   }
 
   if (error || !ticket) {
     return (
-      <section className="max-w-3xl mx-auto px-4 py-14 text-center space-y-4">
-        <div className="p-6 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-sm space-y-1">
+      <section className="mx-auto max-w-3xl space-y-4 px-4 py-14 text-center">
+        <div className="space-y-1 rounded-3xl border border-rose-500/35 bg-rose-500/10 p-6 text-sm text-rose-600 dark:text-rose-300">
           <p className="font-semibold">{error || "Ticket not found."}</p>
           <p className="text-xs opacity-80">ID: {String(ticketId || "")}</p>
         </div>
         <Link
           href="/tickets"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-teal-600 hover:underline"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-violet-600 hover:underline dark:text-fuchsia-300"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to All Tickets
+          <ArrowLeft className="h-4 w-4" /> Back to All Tickets
         </Link>
       </section>
     );
@@ -289,193 +333,296 @@ export default function TicketDetailsPage() {
   })();
 
   return (
-    <section className="max-w-5xl mx-auto px-4 py-10 space-y-6">
-      <Link
-        href="/tickets"
-        className="inline-flex items-center gap-2 text-sm font-semibold text-teal-600 hover:underline"
-      >
-        <ArrowLeft className="w-4 h-4" /> Back to All Tickets
-      </Link>
+    <MotionConfig reducedMotion="user">
+      <section className="mx-auto max-w-6xl space-y-6 px-4 py-12">
+        <Link
+          href="/tickets"
+          className="group inline-flex items-center gap-2 rounded-full border border-slate-900/10 bg-white/80 px-4 py-2 text-sm font-semibold text-slate-800 transition hover:border-violet-500/40 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-fuchsia-400/50"
+        >
+          <ArrowLeft className="h-4 w-4 transition-transform group-hover:-translate-x-0.5" />
+          Back to All Tickets
+        </Link>
 
-      {bookingSuccess && (
-        <div className="flex items-center gap-2 p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-sm font-medium">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{bookingSuccess}</span>
-        </div>
-      )}
-
-      <div className="glass-panel rounded-3xl overflow-hidden border border-white/10 shadow-xl grid grid-cols-1 lg:grid-cols-2">
-        <img
-          src={ticket.image || ticket.photoURL || DEFAULT_TICKET_IMG}
-          alt={ticket.title || "Ticket"}
-          referrerPolicy="no-referrer"
-          className="w-full h-72 lg:h-full object-cover"
-        />
-
-        <div className="p-6 sm:p-8 space-y-5 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-teal-500/15 text-teal-600">
-                <TransportIcon type={ticket.transportType} />
-                {ticket.transportType || "Bus"}
-              </span>
-              <span className="text-2xl font-extrabold text-teal-600">৳{unitPrice}</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              {ticket.title || "Untitled Ticket"}
-            </h1>
-
-            <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-              <p className="flex items-center gap-2 font-semibold">
-                <MapPin className="w-4 h-4 text-teal-600" />
-                {ticket.fromLocation || ticket.from || "Origin"} →{" "}
-                {ticket.toLocation || ticket.to || "Destination"}
-              </p>
-              <p className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-teal-600" />
-                Departure: {formattedDeparture}
-              </p>
-              <p className="flex items-center gap-2">
-                <Ticket className="w-4 h-4 text-teal-600" />
-                Available Quantity: <strong>{availableQty}</strong>
-              </p>
-            </div>
-
-            <div
-              className={`p-3.5 rounded-2xl border text-sm font-bold ${
-                countdown.expired
-                  ? "bg-rose-500/10 border-rose-500/30 text-rose-600"
-                  : "bg-teal-500/10 border-teal-500/30 text-teal-700 dark:text-teal-300"
-              }`}
+        <AnimatePresence>
+          {bookingSuccess && (
+            <motion.div
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm font-medium text-emerald-700 dark:text-emerald-300"
             >
-              Countdown: {countdown.text}
-            </div>
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span>{bookingSuccess}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-            {perks.length > 0 && (
-              <div className="space-y-1.5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Perks
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {perks.map((perk) => (
-                    <span
-                      key={perk}
-                      className="text-xs font-medium px-3 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800"
-                    >
-                      {perk}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {ticket.vendorName && (
-              <p className="text-xs text-slate-500">
-                Operator: <strong>{ticket.vendorName}</strong> ({ticket.vendorEmail || "Verified"})
-              </p>
-            )}
+        <motion.div
+          ref={cardRef}
+          onMouseMove={handleMouseMove}
+          initial={{ opacity: 0, y: 36, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="aurora-card grid grid-cols-1 overflow-hidden lg:grid-cols-2"
+        >
+          <div className="relative h-72 overflow-hidden bg-slate-200 dark:bg-slate-900 lg:h-full">
+            <img
+              src={ticket.image || ticket.photoURL || DEFAULT_TICKET_IMG}
+              alt={ticket.title || "Ticket"}
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
+            />
+            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05030d]/80 via-transparent to-transparent" />
+            <span className="absolute top-4 left-4 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/75 px-3.5 py-1.5 text-xs font-bold text-white backdrop-blur-md">
+              <TransportIcon
+                type={ticket.transportType}
+                className="h-3.5 w-3.5 text-teal-300"
+              />
+              {ticket.transportType || "Bus"}
+            </span>
           </div>
 
-          <div className="pt-2 space-y-2">
-            <button
+          <div className="relative z-10 flex flex-col justify-between space-y-6 p-6 sm:p-8">
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-violet-600 dark:text-fuchsia-300">
+                    <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-300" />
+                    Verified Departure
+                  </div>
+                  <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+                    {ticket.title || "Untitled Ticket"}
+                  </h1>
+                </div>
+                <div className="shrink-0 rounded-2xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-teal-500 px-4 py-2 text-right text-white shadow-[0_12px_28px_-10px_rgba(168,85,247,0.85)]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-white/80">
+                    Per Seat
+                  </p>
+                  <p className="text-xl font-black">৳{unitPrice}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-slate-900/10 bg-slate-900/[0.03] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <MapPin className="h-3.5 w-3.5 text-violet-600 dark:text-fuchsia-400" />
+                    Route
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {ticket.fromLocation || ticket.from || "Origin"} →{" "}
+                    {ticket.toLocation || ticket.to || "Destination"}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-900/10 bg-slate-900/[0.03] p-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                  <p className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <Clock className="h-3.5 w-3.5 text-amber-500 dark:text-amber-300" />
+                    Departure
+                  </p>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    {formattedDeparture}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-2xl border border-slate-900/10 bg-slate-900/[0.03] px-4 py-3 text-sm dark:border-white/10 dark:bg-white/[0.04]">
+                <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300">
+                  <Ticket className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                  Available Seats
+                </span>
+                <strong className="text-lg font-black text-slate-900 dark:text-white">
+                  {availableQty}
+                </strong>
+              </div>
+
+              <div
+                className={cn(
+                  "rounded-2xl border p-4",
+                  countdown.expired
+                    ? "border-rose-500/35 bg-rose-500/10 text-rose-600 dark:text-rose-300"
+                    : "border-violet-500/25 bg-gradient-to-r from-violet-500/10 via-fuchsia-500/10 to-teal-500/10 dark:border-fuchsia-400/30"
+                )}
+              >
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-600 dark:text-fuchsia-300">
+                  Live Departure Countdown
+                </p>
+                {countdown.units.length > 0 ? (
+                  <div className="grid grid-cols-4 gap-2">
+                    {countdown.units.map((u) => (
+                      <div
+                        key={u.label}
+                        className="rounded-xl border border-slate-900/10 bg-white/80 py-2 text-center dark:border-white/10 dark:bg-slate-950/70"
+                      >
+                        <p className="font-mono text-lg font-black text-slate-900 dark:text-white">
+                          {u.value}
+                        </p>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          {u.label}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm font-bold">{countdown.text}</p>
+                )}
+              </div>
+
+              {perks.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">
+                    Included Perks
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {perks.map((perk) => (
+                      <span
+                        key={perk}
+                        className="rounded-full border border-slate-900/10 bg-slate-900/[0.04] px-3 py-1 text-xs font-semibold text-slate-800 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200"
+                      >
+                        {perk}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {ticket.vendorName && (
+                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <ShieldCheck className="h-4 w-4 text-emerald-500 dark:text-emerald-400" />
+                  <span>
+                    Operator:{" "}
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {ticket.vendorName}
+                    </strong>{" "}
+                    ({ticket.vendorEmail || "Verified"})
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.98 }}
               disabled={isBookingDisabled}
               onClick={() => {
                 setBookingError("");
                 setBookingQty(1);
                 setModalOpen(true);
               }}
-              className="premium-btn w-full py-3.5 rounded-2xl text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+              className="premium-btn w-full rounded-2xl py-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50"
             >
               {countdown.expired
                 ? "Departure Passed"
                 : availableQty <= 0
                 ? "Sold Out"
                 : "Book Now"}
-            </button>
+            </motion.button>
           </div>
-        </div>
-      </div>
+        </motion.div>
 
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-panel w-full max-w-md rounded-3xl p-6 space-y-5 border border-white/15 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-bold">Book Ticket</h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl hover:bg-slate-200/60 dark:hover:bg-slate-800"
+        <AnimatePresence>
+          {modalOpen && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 24, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 16, scale: 0.97 }}
+                transition={{ type: "spring", stiffness: 360, damping: 28 }}
+                className="aurora-card w-full max-w-md space-y-5 bg-white/95 p-6 dark:bg-[#090616]/95"
               >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmBooking} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium">
-                  Quantity (Max: {availableQty})
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={availableQty}
-                  required
-                  value={bookingQty}
-                  onChange={(e) => setBookingQty(Number(e.target.value))}
-                  className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-                />
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800/80 flex items-center justify-between text-sm">
-                <span>Total Price</span>
-                <strong className="text-lg text-teal-600">
-                  ৳{unitPrice * Math.max(1, Number(bookingQty) || 1)}
-                </strong>
-              </div>
-
-              {bookingError && (
-                <div className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-xs">
-                  <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{bookingError}</span>
+                <div className="relative z-10 flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-violet-600 dark:text-fuchsia-300">
+                      Confirm Seats
+                    </p>
+                    <h2 className="text-xl font-black text-slate-900 dark:text-white">
+                      Book Ticket
+                    </h2>
                   </div>
-                  {typeof logout === "function" && (
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="rounded-xl p-1.5 text-slate-500 transition hover:bg-slate-900/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={handleConfirmBooking}
+                  className="relative z-10 space-y-4"
+                >
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                      Quantity (Max: {availableQty})
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={availableQty}
+                      required
+                      value={bookingQty}
+                      onChange={(e) => setBookingQty(Number(e.target.value))}
+                      className="w-full rounded-2xl border border-slate-900/15 bg-white/90 px-4 py-3 text-sm text-slate-900 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/80 dark:text-white dark:focus:border-fuchsia-400"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-2xl border border-slate-900/10 bg-slate-900/[0.04] p-4 text-sm dark:border-white/10 dark:bg-white/[0.05]">
+                    <span className="font-medium text-slate-600 dark:text-slate-300">
+                      Total Price
+                    </span>
+                    <strong className="text-gradient-aurora text-xl font-black">
+                      ৳{unitPrice * Math.max(1, Number(bookingQty) || 1)}
+                    </strong>
+                  </div>
+
+                  {bookingError && (
+                    <div className="flex items-center justify-between gap-2 rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3 text-xs text-rose-600 dark:text-rose-300">
+                      <div className="flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        <span>{bookingError}</span>
+                      </div>
+                      {typeof logout === "function" && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await logout();
+                            router.replace("/login");
+                          }}
+                          className="shrink-0 font-semibold underline"
+                        >
+                          Re-login
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={async () => {
-                        await logout();
-                        router.replace("/login");
-                      }}
-                      className="underline font-semibold shrink-0"
+                      onClick={() => setModalOpen(false)}
+                      className="flex-1 rounded-2xl border border-slate-900/15 py-3 text-sm font-semibold text-slate-800 transition hover:bg-slate-900/5 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
                     >
-                      Re-login
+                      Cancel
                     </button>
-                  )}
-                </div>
-              )}
-
-              <div className="flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="flex-1 premium-btn py-2.5 rounded-2xl text-sm font-bold disabled:opacity-60"
-                >
-                  {submitting ? "Booking..." : "Confirm Booking"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </section>
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="premium-btn flex-1 rounded-2xl py-3 text-sm font-bold disabled:opacity-60"
+                    >
+                      {submitting ? "Booking..." : "Confirm Booking"}
+                    </button>
+                  </div>
+                </form>
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+    </MotionConfig>
   );
 }

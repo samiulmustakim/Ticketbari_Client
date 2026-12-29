@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   ShieldCheck,
   Users,
@@ -58,6 +59,37 @@ async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 6000) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function AuroraStatCard({ icon: Icon, label, value, index }) {
+  const ref = useRef(null);
+  const handleMouseMove = (e) => {
+    const el = ref.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
+
+  return (
+    <motion.div
+      ref={ref}
+      onMouseMove={handleMouseMove}
+      initial={{ opacity: 0, y: 24, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ duration: 0.5, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
+      whileHover={{ y: -5 }}
+      className="aurora-card space-y-1.5 p-5"
+    >
+      <p className="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <Icon className="h-4 w-4 text-violet-600 dark:text-fuchsia-400" />
+        {label}
+      </p>
+      <p className="text-gradient-aurora relative z-10 text-3xl font-black">
+        {value}
+      </p>
+    </motion.div>
+  );
 }
 
 export default function AdminDashboardPage() {
@@ -132,7 +164,7 @@ export default function AdminDashboardPage() {
 
         if (failedAll) {
           setError(
-            `Backend (${API_BASE}) থেকে রেসপন্স পাওয়া যায়নি। সার্ভার চালু আছে কি না চেক করুন।`
+            `Backend (${API_BASE}) থেকে রেসপন্স পাওয়া যায়নি। সার্ভার চালু আছে কি না চেক করুন।`
           );
         }
       } catch (err) {
@@ -152,92 +184,109 @@ export default function AdminDashboardPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-20 text-slate-500">
-        <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
-        <span className="text-sm font-medium">Loading admin dashboard...</span>
+      <div className="flex items-center justify-center gap-2 py-20 text-slate-500 dark:text-slate-400">
+        <Loader2 className="h-6 w-6 animate-spin text-fuchsia-500" />
+        <span className="text-sm font-semibold">Loading admin dashboard...</span>
       </div>
     );
   }
 
+  const quickLinks = [
+    { href: "/dashboard/admin/manage-tickets", label: "Manage Tickets" },
+    { href: "/dashboard/admin/manage-users", label: "Manage Users" },
+    { href: "/dashboard/admin/advertise-tickets", label: "Advertise Tickets" },
+  ];
+
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 text-teal-600" /> Admin Dashboard
-          </h1>
-          <p className="text-sm text-slate-500">
-            Logged in as <strong>{user?.email || "Admin"}</strong> (
-            {user?.role || "admin"})
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setReloadTick((n) => n + 1)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <RefreshCw className="w-4 h-4" /> Reload
-          </button>
-          <Link
-            href="/dashboard/admin/profile"
-            className="px-4 py-2 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            My Profile
-          </Link>
-        </div>
-      </div>
-
-      {error && (
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-sm">
-          {error}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="glass-panel rounded-3xl p-5 border border-white/10 space-y-1">
-          <p className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-teal-600" /> Total Users
-          </p>
-          <p className="text-3xl font-extrabold">{stats.users}</p>
-        </div>
-        <div className="glass-panel rounded-3xl p-5 border border-white/10 space-y-1">
-          <p className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Ticket className="w-4 h-4 text-teal-600" /> Total Tickets
-          </p>
-          <p className="text-3xl font-extrabold">{stats.tickets}</p>
-        </div>
-        <div className="glass-panel rounded-3xl p-5 border border-white/10 space-y-1">
-          <p className="text-xs text-slate-500 flex items-center gap-1.5">
-            <Megaphone className="w-4 h-4 text-teal-600" /> Advertised
-          </p>
-          <p className="text-3xl font-extrabold">{stats.advertised}</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Link
-          href="/dashboard/admin/manage-tickets"
-          className="glass-panel rounded-2xl p-4 border border-white/10 flex items-center justify-between hover:border-teal-500/40"
+    <MotionConfig reducedMotion="user">
+      <section className="space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-wrap items-center justify-between gap-3"
         >
-          <span className="font-semibold text-sm">Manage Tickets</span>
-          <ArrowRight className="w-4 h-4 text-teal-600" />
-        </Link>
-        <Link
-          href="/dashboard/admin/manage-users"
-          className="glass-panel rounded-2xl p-4 border border-white/10 flex items-center justify-between hover:border-teal-500/40"
-        >
-          <span className="font-semibold text-sm">Manage Users</span>
-          <ArrowRight className="w-4 h-4 text-teal-600" />
-        </Link>
-        <Link
-          href="/dashboard/admin/advertise-tickets"
-          className="glass-panel rounded-2xl p-4 border border-white/10 flex items-center justify-between hover:border-teal-500/40"
-        >
-          <span className="font-semibold text-sm">Advertise Tickets</span>
-          <ArrowRight className="w-4 h-4 text-teal-600" />
-        </Link>
-      </div>
-    </section>
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight text-slate-900 dark:text-white md:text-3xl">
+              <ShieldCheck className="h-7 w-7 text-violet-600 dark:text-fuchsia-400" />
+              Admin <span className="text-gradient-aurora">Dashboard</span>
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Logged in as{" "}
+              <strong className="text-slate-900 dark:text-white">
+                {user?.email || "Admin"}
+              </strong>{" "}
+              ({user?.role || "admin"})
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setReloadTick((n) => n + 1)}
+              className="aurora-card inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold text-slate-800 transition dark:text-slate-200"
+            >
+              <RefreshCw className="relative z-10 h-4 w-4 text-violet-600 dark:text-fuchsia-300" />
+              <span className="relative z-10">Reload</span>
+            </motion.button>
+            <Link
+              href="/dashboard/admin/profile"
+              className="aurora-card rounded-2xl px-4 py-2 text-sm font-bold text-slate-800 transition hover:border-violet-500/40 dark:text-slate-200"
+            >
+              <span className="relative z-10">My Profile</span>
+            </Link>
+          </div>
+        </motion.div>
+
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm font-semibold text-rose-600 dark:text-rose-300"
+            >
+              {error}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <AuroraStatCard
+            icon={Users}
+            label="Total Users"
+            value={stats.users}
+            index={0}
+          />
+          <AuroraStatCard
+            icon={Ticket}
+            label="Total Tickets"
+            value={stats.tickets}
+            index={1}
+          />
+          <AuroraStatCard
+            icon={Megaphone}
+            label="Advertised"
+            value={stats.advertised}
+            index={2}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {quickLinks.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="aurora-card group flex items-center justify-between rounded-2xl p-4 transition hover:-translate-y-0.5"
+            >
+              <span className="relative z-10 text-sm font-bold text-slate-900 dark:text-white">
+                {item.label}
+              </span>
+              <ArrowRight className="relative z-10 h-4 w-4 text-violet-600 transition-transform group-hover:translate-x-1 dark:text-fuchsia-300" />
+            </Link>
+          ))}
+        </div>
+      </section>
+    </MotionConfig>
   );
 }

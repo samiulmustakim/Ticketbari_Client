@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   Search,
   MapPin,
@@ -15,22 +16,36 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  ArrowUpRight,
+  SlidersHorizontal,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { formatUSD } from "@/lib/currency";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 const DEFAULT_TICKET_IMG = "https://i.ibb.co/4pDNDk1/avatar.png";
 const PER_PAGE = 6;
 
-function TransportIcon({ type }) {
+function TransportIcon({ type, className = "w-4 h-4" }) {
   const key = String(type || "").toLowerCase();
-  if (key.includes("train")) return <Train className="w-4 h-4" />;
-  if (key.includes("launch") || key.includes("ship") || key.includes("ferry")) {
-    return <Ship className="w-4 h-4" />;
+  if (key.includes("train")) return <Train className={className} />;
+  if (
+    key.includes("launch") ||
+    key.includes("ship") ||
+    key.includes("ferry")
+  ) {
+    return <Ship className={className} />;
   }
-  if (key.includes("plane") || key.includes("flight") || key.includes("air")) {
-    return <Plane className="w-4 h-4" />;
+  if (
+    key.includes("plane") ||
+    key.includes("flight") ||
+    key.includes("air")
+  ) {
+    return <Plane className={className} />;
   }
-  return <Bus className="w-4 h-4" />;
+  return <Bus className={className} />;
 }
 
 function formatDeparture(value) {
@@ -55,6 +70,119 @@ function extractTicketsArray(payload) {
   return [];
 }
 
+function AuroraTicketItem({ ticket, index }) {
+  const cardRef = useRef(null);
+  const id = ticket._id || ticket.id;
+  const perks = Array.isArray(ticket.perks)
+    ? ticket.perks
+    : ticket.perks
+    ? String(ticket.perks)
+        .split(",")
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : [];
+
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
+
+  return (
+    <motion.article
+      ref={cardRef}
+      onMouseMove={handleMouseMove}
+      initial={{ opacity: 0, y: 36, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -16, scale: 0.97 }}
+      transition={{
+        duration: 0.45,
+        delay: Math.min((index % 6) * 0.06, 0.3),
+        ease: [0.22, 1, 0.36, 1],
+      }}
+      whileHover={{ y: -8 }}
+      className="aurora-card group flex flex-col justify-between overflow-hidden"
+    >
+      <div>
+        <div className="relative h-52 w-full overflow-hidden bg-slate-200 dark:bg-slate-900">
+          <img
+            src={ticket.image || ticket.photoURL || DEFAULT_TICKET_IMG}
+            alt={ticket.title || "Ticket"}
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#05030d]/90 via-[#05030d]/25 to-transparent" />
+
+          <span className="absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-slate-950/75 px-3 py-1 text-xs font-bold text-white backdrop-blur-md">
+            <TransportIcon
+              type={ticket.transportType}
+              className="h-3.5 w-3.5 text-teal-300"
+            />
+            {ticket.transportType || "Bus"}
+          </span>
+
+          <span className="absolute top-3 right-3 rounded-full bg-gradient-to-r from-fuchsia-600 via-violet-600 to-teal-500 px-3.5 py-1 text-xs font-extrabold text-white shadow-[0_8px_22px_-6px_rgba(168,85,247,0.9)]">
+            {formatUSD(ticket.price)}
+          </span>
+
+          <div className="absolute right-3 bottom-3 left-3 flex items-center justify-between text-xs text-slate-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 backdrop-blur-md">
+              <Clock className="h-3 w-3 text-amber-300" />
+              {formatDeparture(
+                ticket.departureDateTime ||
+                  ticket.departureDate ||
+                  ticket.departureTime
+              )}
+            </span>
+            <span className="rounded-full bg-black/50 px-2.5 py-1 font-semibold backdrop-blur-md">
+              Qty: {Number(ticket.quantity ?? ticket.ticketQuantity ?? 0)}
+            </span>
+          </div>
+        </div>
+
+        <div className="relative z-10 space-y-3 p-5">
+          <h2 className="line-clamp-1 text-lg font-extrabold tracking-tight text-slate-900 transition-colors group-hover:text-violet-700 dark:text-white dark:group-hover:text-fuchsia-300">
+            {ticket.title || "Untitled Ticket"}
+          </h2>
+
+          <p className="flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <MapPin className="h-4 w-4 shrink-0 text-violet-600 dark:text-fuchsia-400" />
+            <span className="truncate">
+              {ticket.fromLocation || ticket.from || "Origin"} →{" "}
+              {ticket.toLocation || ticket.to || "Destination"}
+            </span>
+          </p>
+
+          {perks.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {perks.slice(0, 3).map((perk) => (
+                <span
+                  key={perk}
+                  className="rounded-full border border-slate-900/10 bg-slate-900/[0.04] px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300"
+                >
+                  {perk}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="relative z-10 px-5 pb-5">
+        <Link
+          href={`/tickets/${id}`}
+          className="premium-btn flex w-full items-center justify-center gap-2 rounded-2xl py-3 text-sm font-bold"
+        >
+          <span>See details</span>
+          <ArrowUpRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+        </Link>
+      </div>
+    </motion.article>
+  );
+}
+
 export default function AllTicketsPage() {
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -68,6 +196,7 @@ export default function AllTicketsPage() {
   const [page, setPage] = useState(1);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
 
     async function loadTickets() {
@@ -86,7 +215,10 @@ export default function AllTicketsPage() {
         let matchedUrl = "";
 
         for (const url of endpoints) {
-          const res = await fetch(url, { cache: "no-store" });
+          const res = await fetch(url, {
+            cache: "no-store",
+            signal: controller.signal,
+          });
           if (!res.ok) continue;
 
           const payload = await res.json().catch(() => null);
@@ -110,10 +242,11 @@ export default function AllTicketsPage() {
         });
 
         if (active) {
-          setTickets(approvedOnly.length > 0 ? approvedOnly : collected);
+          setTickets(approvedOnly);
           setUsedEndpoint(matchedUrl || `${API_BASE}/api/tickets`);
         }
       } catch (err) {
+        if (err?.name === "AbortError") return;
         if (active) {
           setError(err?.message || "Failed to fetch tickets.");
         }
@@ -127,6 +260,7 @@ export default function AllTicketsPage() {
     loadTickets();
     return () => {
       active = false;
+      controller.abort();
     };
   }, []);
 
@@ -135,9 +269,13 @@ export default function AllTicketsPage() {
     const t = toQuery.trim().toLowerCase();
 
     let result = tickets.filter((ticket) => {
-      const fromLoc = String(ticket.fromLocation || ticket.from || "").toLowerCase();
+      const fromLoc = String(
+        ticket.fromLocation || ticket.from || ""
+      ).toLowerCase();
       const toLoc = String(ticket.toLocation || ticket.to || "").toLowerCase();
-      const type = String(ticket.transportType || ticket.type || "").toLowerCase();
+      const type = String(
+        ticket.transportType || ticket.type || ""
+      ).toLowerCase();
 
       const matchFrom = !f || fromLoc.includes(f);
       const matchTo = !t || toLoc.includes(t);
@@ -148,9 +286,13 @@ export default function AllTicketsPage() {
     });
 
     if (sortOrder === "price_asc") {
-      result = [...result].sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      result = [...result].sort(
+        (a, b) => Number(a.price || 0) - Number(b.price || 0)
+      );
     } else if (sortOrder === "price_desc") {
-      result = [...result].sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+      result = [...result].sort(
+        (a, b) => Number(b.price || 0) - Number(a.price || 0)
+      );
     }
 
     return result;
@@ -170,207 +312,205 @@ export default function AllTicketsPage() {
     };
   }
 
+  const transportTabs = ["all", "Bus", "Train", "Launch", "Plane"];
+
   return (
-    <section className="max-w-7xl mx-auto px-4 py-10 space-y-8">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-600 bg-teal-500/15 px-3 py-1 rounded-full">
-            <Sparkles className="w-3.5 h-3.5" /> Verified Routes
-          </span>
-          <h1 className="text-3xl font-extrabold tracking-tight">All Tickets</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Admin-approved Bus, Train, Launch &amp; Flight tickets ready to book.
-          </p>
-        </div>
-        <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-          Showing <span className="font-bold text-teal-600">{filteredTickets.length}</span> tickets
-        </p>
-      </div>
-
-      {/* Search, Filter & Sort Controls */}
-      <div className="glass-panel rounded-3xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="relative">
-          <MapPin className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={fromQuery}
-            onChange={handleFilterChange(setFromQuery)}
-            placeholder="From (e.g. Dhaka)"
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-          />
-        </div>
-
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={toQuery}
-            onChange={handleFilterChange(setToQuery)}
-            placeholder="To (e.g. Chattogram)"
-            className="w-full pl-10 pr-3.5 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-          />
-        </div>
-
-        <select
-          value={transportType}
-          onChange={handleFilterChange(setTransportType)}
-          className="w-full px-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+    <MotionConfig reducedMotion="user">
+      <section className="mx-auto max-w-7xl space-y-8 px-4 py-12">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col justify-between gap-4 md:flex-row md:items-end"
         >
-          <option value="all">All Transport Types</option>
-          <option value="Bus">Bus</option>
-          <option value="Train">Train</option>
-          <option value="Launch">Launch</option>
-          <option value="Plane">Plane</option>
-        </select>
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/25 bg-violet-500/10 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.18em] text-violet-700 dark:border-fuchsia-400/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-300">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500 dark:text-amber-300" />
+              Verified Routes · USD
+            </span>
+            <h1 className="text-4xl font-black tracking-tight text-slate-900 dark:text-white sm:text-5xl">
+              All <span className="text-gradient-aurora">Tickets</span>
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Admin-approved Bus, Train, Launch &amp; Flight tickets ready to
+              book.
+            </p>
+          </div>
+          <div className="aurora-card inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+            <SlidersHorizontal className="h-4 w-4 text-violet-600 dark:text-fuchsia-400" />
+            <span>
+              Showing{" "}
+              <strong className="text-gradient-aurora font-black">
+                {filteredTickets.length}
+              </strong>{" "}
+              tickets
+            </span>
+          </div>
+        </motion.div>
 
-        <div className="relative">
-          <ArrowUpDown className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <select
-            value={sortOrder}
-            onChange={handleFilterChange(setSortOrder)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
-          >
-            <option value="default">Sort: Recommended</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-          </select>
-        </div>
-      </div>
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.08 }}
+          className="aurora-card space-y-4 p-4 sm:p-5"
+        >
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
+            {transportTabs.map((tab) => {
+              const active = transportType === tab;
+              return (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => {
+                    setTransportType(tab);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "relative rounded-full px-4 py-1.5 text-xs font-bold capitalize transition-colors",
+                    active
+                      ? "text-white"
+                      : "border border-slate-900/10 bg-slate-900/[0.04] text-slate-700 hover:text-slate-950 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300 dark:hover:text-white"
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="transport-filter-pill"
+                      transition={{
+                        type: "spring",
+                        stiffness: 420,
+                        damping: 32,
+                      }}
+                      className="absolute inset-0 rounded-full bg-gradient-to-r from-fuchsia-600 via-violet-600 to-teal-500 shadow-[0_8px_20px_-6px_rgba(168,85,247,0.8)]"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {tab === "all" ? "All Modes" : tab}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Loading / Error / Cards */}
-      {loading ? (
-        <div className="flex items-center justify-center py-20 gap-2 text-slate-500">
-          <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
-          <span className="text-sm font-medium">Loading tickets...</span>
-        </div>
-      ) : error ? (
-        <div className="p-6 rounded-3xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-sm text-center">
-          {error}
-        </div>
-      ) : paginatedTickets.length === 0 ? (
-        <div className="p-10 rounded-3xl glass-panel text-center space-y-2">
-          <p className="font-semibold">No approved tickets match your filter.</p>
-          <p className="text-xs text-slate-400 break-all">Checked: {usedEndpoint}</p>
-          <button
-            type="button"
-            onClick={() => {
-              setFromQuery("");
-              setToQuery("");
-              setTransportType("all");
-              setSortOrder("default");
-              setPage(1);
-            }}
-            className="text-sm text-teal-600 font-semibold hover:underline"
-          >
-            Reset filters
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {paginatedTickets.map((ticket) => {
-            const id = ticket._id || ticket.id;
-            const perks = Array.isArray(ticket.perks)
-              ? ticket.perks
-              : ticket.perks
-              ? String(ticket.perks).split(",").map((p) => p.trim())
-              : [];
+          <div className="relative z-10 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="relative">
+              <MapPin className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-violet-500 dark:text-fuchsia-400" />
+              <input
+                type="text"
+                value={fromQuery}
+                onChange={handleFilterChange(setFromQuery)}
+                placeholder="From (e.g. Dhaka)"
+                className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400 dark:focus:ring-fuchsia-500/25"
+              />
+            </div>
 
-            return (
-              <article
-                key={id}
-                className="glass-panel rounded-3xl overflow-hidden border border-white/10 flex flex-col justify-between shadow-lg"
+            <div className="relative">
+              <Search className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-teal-500 dark:text-teal-400" />
+              <input
+                type="text"
+                value={toQuery}
+                onChange={handleFilterChange(setToQuery)}
+                placeholder="To (e.g. Chattogram)"
+                className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-2.5 pr-3.5 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400 dark:focus:ring-fuchsia-500/25"
+              />
+            </div>
+
+            <div className="relative sm:col-span-2 lg:col-span-1">
+              <ArrowUpDown className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-amber-500 dark:text-amber-300" />
+              <select
+                value={sortOrder}
+                onChange={handleFilterChange(setSortOrder)}
+                className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-2.5 pr-4 pl-10 text-sm text-slate-900 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400 dark:focus:ring-fuchsia-500/25"
               >
-                <div>
-                  <img
-                    src={ticket.image || ticket.photoURL || DEFAULT_TICKET_IMG}
-                    alt={ticket.title || "Ticket"}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-48 object-cover"
-                  />
+                <option value="default">Sort: Recommended</option>
+                <option value="price_asc">Price: Low to High ($)</option>
+                <option value="price_desc">Price: High to Low ($)</option>
+              </select>
+            </div>
+          </div>
+        </motion.div>
 
-                  <div className="p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-teal-500/15 text-teal-600">
-                        <TransportIcon type={ticket.transportType} />
-                        {ticket.transportType || "Bus"}
-                      </span>
-                      <span className="text-lg font-extrabold text-teal-600">
-                        ৳{Number(ticket.price || 0)}
-                      </span>
-                    </div>
-
-                    <h2 className="text-lg font-bold line-clamp-1">
-                      {ticket.title || "Untitled Ticket"}
-                    </h2>
-
-                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                      {ticket.fromLocation || ticket.from || "Origin"} →{" "}
-                      {ticket.toLocation || ticket.to || "Destination"}
-                    </p>
-
-                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {formatDeparture(
-                          ticket.departureDateTime || ticket.departureDate || ticket.departureTime
-                        )}
-                      </span>
-                      <span>Qty: {Number(ticket.quantity ?? ticket.ticketQuantity ?? 0)}</span>
-                    </div>
-
-                    {perks.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {perks.slice(0, 3).map((perk) => (
-                          <span
-                            key={perk}
-                            className="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
-                          >
-                            {perk}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="px-5 pb-5">
-                  <Link
-                    href={`/tickets/${id}`}
-                    className="premium-btn block w-full text-center py-2.5 rounded-2xl text-sm font-bold"
-                  >
-                    See details
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 pt-2">
-          <button
-            type="button"
-            disabled={currentPage <= 1}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            className="inline-flex items-center gap-1 px-4 py-2 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold disabled:opacity-40"
+        {loading ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-24 text-slate-500 dark:text-slate-400">
+            <Loader2 className="h-8 w-8 animate-spin text-fuchsia-500" />
+            <span className="text-sm font-semibold tracking-wide">
+              Loading verified tickets...
+            </span>
+          </div>
+        ) : error ? (
+          <div className="rounded-3xl border border-rose-500/35 bg-rose-500/10 p-6 text-center text-sm text-rose-600 dark:text-rose-300">
+            {error}
+          </div>
+        ) : paginatedTickets.length === 0 ? (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="aurora-card space-y-3 p-12 text-center"
           >
-            <ChevronLeft className="w-4 h-4" /> Prev
-          </button>
-          <span className="text-sm font-semibold">
-            Page {currentPage} of {totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={currentPage >= totalPages}
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            className="inline-flex items-center gap-1 px-4 py-2 rounded-2xl border border-slate-300 dark:border-slate-700 text-sm font-semibold disabled:opacity-40"
-          >
-            Next <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      )}
-    </section>
+            <p className="relative z-10 text-lg font-bold text-slate-900 dark:text-white">
+              No approved tickets match your filter.
+            </p>
+            <p className="relative z-10 break-all text-xs text-slate-500 dark:text-slate-400">
+              Checked: {usedEndpoint}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setFromQuery("");
+                setToQuery("");
+                setTransportType("all");
+                setSortOrder("default");
+                setPage(1);
+              }}
+              className="premium-btn relative z-10 rounded-full px-6 py-2.5 text-sm font-bold"
+            >
+              Reset filters
+            </button>
+          </motion.div>
+        ) : (
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={`${currentPage}-${transportType}-${sortOrder}-${fromQuery}-${toQuery}`}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25 }}
+              className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
+            >
+              {paginatedTickets.map((ticket, index) => (
+                <AuroraTicketItem
+                  key={ticket._id || ticket.id || `ticket-${index}`}
+                  ticket={ticket}
+                  index={index}
+                />
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        )}
+
+        {totalPages > 1 && (
+          <div className="flex items-center justify-center gap-3 pt-4">
+            <button
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              className="aurora-card inline-flex items-center gap-1 rounded-2xl px-4 py-2 text-sm font-semibold text-slate-800 disabled:opacity-40 dark:text-slate-200"
+            >
+              <ChevronLeft className="h-4 w-4" /> Prev
+            </button>
+            <span className="rounded-full border border-slate-900/10 bg-white/80 px-4 py-1.5 text-sm font-bold text-slate-900 dark:border-white/10 dark:bg-white/[0.06] dark:text-white">
+              Page {currentPage} of {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              className="aurora-card inline-flex items-center gap-1 rounded-2xl px-4 py-2 text-sm font-semibold text-slate-800 disabled:opacity-40 dark:text-slate-200"
+            >
+              Next <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )}
+      </section>
+    </MotionConfig>
   );
 }

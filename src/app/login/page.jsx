@@ -1,22 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogIn, Mail, Lock } from "lucide-react";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
+import { LogIn, Mail, Lock, Sparkles, ArrowRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
+).replace(/\/+$/, "");
 const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
 
 export default function LoginPage() {
   const router = useRouter();
   const { syncAndLogin, persistAuth, getDashboardPath } = useAuth();
+  const cardRef = useRef(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  const handleMouseMove = (e) => {
+    const el = cardRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--my", `${e.clientY - rect.top}px`);
+  };
 
   const handleCredentialsLogin = async (e) => {
     e.preventDefault();
@@ -49,7 +61,9 @@ export default function LoginPage() {
       }
 
       const nextPath =
-        typeof getDashboardPath === "function" ? getDashboardPath(userObj?.role) : "/";
+        typeof getDashboardPath === "function"
+          ? getDashboardPath(userObj?.role)
+          : "/";
       router.push(nextPath || "/");
       router.refresh();
     } catch {
@@ -63,8 +77,11 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      const googleEmail =
-        (prompt("Enter Google account email for BetterAuth demo sync:") || "").trim().toLowerCase();
+      const googleEmail = (
+        prompt("Enter Google account email for BetterAuth demo sync:") || ""
+      )
+        .trim()
+        .toLowerCase();
       if (!googleEmail.includes("@")) {
         setError("Please enter a valid Google email.");
         return;
@@ -88,89 +105,129 @@ export default function LoginPage() {
   };
 
   return (
-    <section className="min-h-[75vh] flex items-center justify-center py-8">
-      <div className="w-full max-w-md glass-panel rounded-3xl p-8 shadow-xl space-y-6">
-        <div className="space-y-1.5 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-teal-600/15 text-teal-600 flex items-center justify-center mx-auto">
-            <LogIn className="w-6 h-6" />
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Welcome back</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Sign in to access your bookings and dashboard
-          </p>
-        </div>
-
-        {error && (
-          <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-sm">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleCredentialsLogin} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Email</label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Your password"
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="premium-btn w-full py-3 rounded-2xl text-sm font-bold disabled:opacity-60"
-          >
-            {submitting ? "Signing in..." : "Login"}
-          </button>
-        </form>
-
-        <div className="relative my-2">
-          <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t border-slate-200 dark:border-slate-800" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="px-2 bg-white dark:bg-slate-900 text-slate-400">or</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={submitting}
-          className="w-full py-3 px-4 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-teal-500 text-sm font-bold flex items-center justify-center gap-2.5 transition"
+    <MotionConfig reducedMotion="user">
+      <section className="relative flex min-h-[82vh] items-center justify-center px-4 py-12">
+        <motion.div
+          ref={cardRef}
+          onMouseMove={handleMouseMove}
+          initial={{ opacity: 0, y: 36, scale: 0.96, filter: "blur(8px)" }}
+          animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+          className="aurora-card w-full max-w-md space-y-6 p-8"
         >
-          <span>Continue with Google</span>
-        </button>
+          <div className="relative z-10 space-y-2 text-center">
+            <motion.div
+              whileHover={{ scale: 1.08, rotate: 6 }}
+              className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-teal-400 text-white shadow-[0_14px_32px_-8px_rgba(168,85,247,0.85)]"
+            >
+              <LogIn className="h-6 w-6" />
+            </motion.div>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/25 bg-violet-500/10 px-3 py-0.5 text-[10px] font-bold uppercase tracking-[0.2em] text-violet-700 dark:border-fuchsia-400/30 dark:bg-fuchsia-500/10 dark:text-fuchsia-300">
+              <Sparkles className="h-3 w-3 text-amber-500 dark:text-amber-300" />
+              Secure Access
+            </div>
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+              Welcome <span className="text-gradient-aurora">back</span>
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Sign in to access your bookings and dashboard
+            </p>
+          </div>
 
-        <p className="text-center text-sm text-slate-500">
-          New to TicketBari?{" "}
-          <Link href="/register" className="text-teal-600 font-semibold hover:underline">
-            Register
-          </Link>
-        </p>
-      </div>
-    </section>
+          <AnimatePresence>
+            {error && (
+              <motion.div
+                initial={{ opacity: 0, y: -8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                className="relative z-10 rounded-2xl border border-rose-500/35 bg-rose-500/10 p-3.5 text-sm font-medium text-rose-600 dark:text-rose-300"
+              >
+                {error}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <form
+            onSubmit={handleCredentialsLogin}
+            className="relative z-10 space-y-4"
+          >
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Email
+              </label>
+              <div className="relative">
+                <Mail className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-violet-500 dark:text-fuchsia-400" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Password
+              </label>
+              <div className="relative">
+                <Lock className="absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-teal-500 dark:text-teal-400" />
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Your password"
+                  className="w-full rounded-2xl border border-slate-900/15 bg-white/85 py-3 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
+                />
+              </div>
+            </div>
+
+            <motion.button
+              type="submit"
+              whileTap={{ scale: 0.98 }}
+              disabled={submitting}
+              className="premium-btn flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-bold disabled:opacity-60"
+            >
+              <span>{submitting ? "Signing in..." : "Login"}</span>
+              <ArrowRight className="h-4 w-4" />
+            </motion.button>
+          </form>
+
+          <div className="relative z-10 my-1">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-slate-900/10 dark:border-white/10" />
+            </div>
+            <div className="relative flex justify-center text-[11px] font-bold uppercase tracking-widest">
+              <span className="rounded-full bg-white/90 px-3 text-slate-500 dark:bg-[#0b061a] dark:text-slate-400">
+                or
+              </span>
+            </div>
+          </div>
+
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.98 }}
+            onClick={handleGoogleLogin}
+            disabled={submitting}
+            className="relative z-10 flex w-full items-center justify-center gap-2.5 rounded-2xl border border-slate-900/15 bg-white/85 px-4 py-3 text-sm font-bold text-slate-900 transition hover:border-violet-500/50 hover:bg-white dark:border-white/15 dark:bg-white/[0.05] dark:text-white dark:hover:border-fuchsia-400/60 dark:hover:bg-white/[0.1]"
+          >
+            <span>Continue with Google</span>
+          </motion.button>
+
+          <p className="relative z-10 text-center text-sm text-slate-600 dark:text-slate-400">
+            New to TicketBari?{" "}
+            <Link
+              href="/register"
+              className="font-bold text-violet-600 hover:underline dark:text-fuchsia-300"
+            >
+              Register
+            </Link>
+          </p>
+        </motion.div>
+      </section>
+    </MotionConfig>
   );
 }
