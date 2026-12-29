@@ -1,64 +1,122 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useCallback } from "react";
-import api from "@/lib/api";
 
 const AuthContext = createContext(null);
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
+
+function normalizeUser(raw) {
+  if (!raw) return null;
+  const photoURL = raw.photoURL || raw.avatar || raw.image || DEFAULT_AVATAR;
+  return {
+    ...raw,
+    photoURL,
+    avatar: photoURL,
+    role: raw.role || "user",
+  };
+}
+
+export function resolveDashboardPath(role) {
+  if (role === "admin") return "/dashboard/admin";
+  if (role === "vendor") return "/dashboard/vendor";
+  return "/dashboard/user/profile";
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const loadUser = useCallback(async () => {
-    const token = typeof window !== "undefined" ? localStorage.getItem("tb_jwt") : null;
-    if (!token) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
+  const persistAuth = useCallback((nextUser, nextToken) => {
+    const normalized = normalizeUser(nextUser);
+    setUser(normalized);
 
+    if (typeof window !== "undefined") {
+      if (normalized) {
+        localStorage.setItem("ticketbari_user", JSON.stringify(normalized));
+      } else {
+        localStorage.removeItem("ticketbari_user");
+      }
+
+      if (nextToken) {
+        setToken(nextToken);
+        localStorage.setItem("ticketbari_token", nextToken);
+      } else if (nextToken === null) {
+        setToken(null);
+        localStorage.removeItem("ticketbari_token");
+      }
+    }
+  }, []);
+
+  useEffect(() => {
     try {
-      const { data } = await api.get("/api/auth/me");
-      setUser(data.user);
+      const savedUser = localStorage.getItem("ticketbari_user");
+      const savedToken = localStorage.getItem("ticketbari_token");
+      if (savedUser) {
+        setUser(normalizeUser(JSON.parse(savedUser)));
+      }
+      if (savedToken) {
+        setToken(savedToken);
+      }
     } catch {
-      localStorage.removeItem("tb_jwt");
       setUser(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    loadUser();
-  }, [loadUser]);
+  const refreshProfile = useCallback(async () => {
+    const activeToken =
+      token || (typeof window !== "undefined" ? localStorage.getItem("ticketbari_token") : null);
 
-  const syncAndLogin = async ({ name, email, photoURL }) => {
-    const { data } = await api.post("/api/auth/sync", { name, email, photoURL });
-    localStorage.setItem("tb_jwt", data.token);
-    setUser(data.user);
-    return data.user;
-  };
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        credentials: "include",
+        headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : {},
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const fetchedUser = data?.user || data?.data || data;
+      if (fetchedUser?.email) {
+        persistAuth(fetchedUser, activeToken);
+        return normalizeUser(fetchedUser);
+      }
+    } catch {
+      // লোকাল স্টেট ঠিক রাখুন
+    }
+    return null;
+  }, [persistAuth, token]);
 
-  const logout = () => {
-    localStorage.removeItem("tb_jwt");
-    setUser(null);
-  };
+  const logout = useCallback(async () => {
+    try {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch {
+      // ইগনোর
+    }
+    persistAuth(null, null);
+  }, [persistAuth]);
 
-  const getDashboardPath = () => {
-    if (!user) return "/login";
-    if (user.role === "admin") return "/dashboard/admin/profile";
-    if (user.role === "vendor") return "/dashboard/vendor/profile";
-    return "/dashboard/user/profile";
-  };
+  const getDashboardPath = useCallback(
+    (roleOverride) => resolveDashboardPath(roleOverride || user?.role),
+    [user?.role]
+  );
 
   return (
     <AuthContext.Provider
       value={{
         user,
+        token,
         loading,
-        syncAndLogin,
+        apiBase: API_BASE,
+        defaultAvatar: DEFAULT_AVATAR,
+        setUser: (u) => persistAuth(u, token),
+        persistAuth,
+        refreshProfile,
         logout,
-        refreshUser: loadUser,
         getDashboardPath,
       }}
     >
@@ -67,4 +125,10 @@ export function AuthProvider({ children }) {
   );
 }
 
-export const useAuth = () => useContext(AuthContext);
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error("useAuth must be used inside AuthProvider");
+  }
+  return ctx;
+}

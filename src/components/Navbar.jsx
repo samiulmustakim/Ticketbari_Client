@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
+const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
+
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -58,6 +60,8 @@ export default function Navbar() {
       : user?.role === "vendor"
       ? "/dashboard/vendor/profile"
       : "/dashboard/user/profile";
+
+  const avatarSrc = user?.photoURL || user?.avatar || user?.image || DEFAULT_AVATAR;
 
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-slate-200/70 dark:border-slate-800/80">
@@ -127,8 +131,12 @@ export default function Navbar() {
                 className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white/70 dark:bg-slate-900/70 hover:border-teal-500 transition"
               >
                 <img
-                  src={user.photoURL || "https://i.ibb.co/4pDNDk1/avatar.png"}
-                  alt={user.name}
+                  src={avatarSrc}
+                  alt={user.name || "User"}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.src = DEFAULT_AVATAR;
+                  }}
                   className="w-8 h-8 rounded-full object-cover border border-teal-500/40"
                 />
                 <span className="text-sm font-semibold max-w-[120px] truncate">{user.name}</span>
@@ -215,8 +223,12 @@ export default function Navbar() {
             <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex items-center gap-3 px-2">
                 <img
-                  src={user.photoURL || "https://i.ibb.co/4pDNDk1/avatar.png"}
-                  alt={user.name}
+                  src={avatarSrc}
+                  alt={user.name || "User"}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.src = DEFAULT_AVATAR;
+                  }}
                   className="w-9 h-9 rounded-full object-cover"
                 />
                 <div>

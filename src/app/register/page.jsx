@@ -1,119 +1,179 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserPlus, Mail, Lock, User } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import Link from "next/link";
+import { Upload, User, Mail, Lock, Sparkles } from "lucide-react";
+
+const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { syncAndLogin } = useAuth();
-
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(DEFAULT_AVATAR);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = async (e) => {
+  function handleFileChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImageFile(file);
+    setPreviewUrl(URL.createObjectURL(file));
+  }
+
+  async function uploadToImgBB(file) {
+    const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
+    if (!apiKey) return DEFAULT_AVATAR;
+
+    const formData = new FormData();
+    formData.append("image", file);
+
+    const res = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (res.ok && data?.success && data?.data?.display_url) {
+      return data.data.display_url;
+    }
+    return DEFAULT_AVATAR;
+  }
+
+  async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     setSubmitting(true);
 
     try {
-      // BetterAuth client hook-up point (if configured) + MongoDB sync & JWT
-      await syncAndLogin({ name, email, photoURL: "" });
-      router.push("/");
-    } catch (err) {
-      setError(err?.response?.data?.message || "Registration failed. Please try again.");
+      const photoURL = imageFile ? await uploadToImgBB(imageFile) : DEFAULT_AVATAR;
+
+      const res = await fetch(`${API_BASE}/api/auth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          password,
+          photoURL,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message || "Register failed");
+        return;
+      }
+
+      if (data?.user) {
+        localStorage.setItem("ticketbari_user", JSON.stringify(data.user));
+      }
+      if (data?.token) {
+        localStorage.setItem("ticketbari_token", data.token);
+      }
+
+      router.push("/dashboard/user/profile");
+      router.refresh();
+    } catch {
+      setError("Network error while registering. Check port 8000 backend.");
     } finally {
       setSubmitting(false);
     }
-  };
+  }
 
   return (
-    <section className="min-h-[75vh] flex items-center justify-center py-8">
-      <div className="w-full max-w-md glass-panel rounded-3xl p-8 shadow-xl space-y-6">
-        <div className="space-y-1.5 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-teal-600/15 text-teal-600 flex items-center justify-center mx-auto">
-            <UserPlus className="w-6 h-6" />
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight">Create your account</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Join TicketBari to book bus, train, launch &amp; flight tickets
-          </p>
+    <main className="min-h-screen flex items-center justify-center px-4 py-12">
+      <div className="glass-panel w-full max-w-md rounded-3xl p-8 space-y-6">
+        <div className="text-center space-y-1">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-600 bg-teal-500/10 px-3 py-1 rounded-full">
+            <Sparkles className="w-3.5 h-3.5" /> TicketBari Account
+          </span>
+          <h1 className="text-2xl font-bold tracking-tight">Create your account</h1>
+          <p className="text-sm text-slate-500">Add a profile photo so it shows across your dashboard</p>
         </div>
 
-        {error && (
-          <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-sm">
-            {error}
-          </div>
-        )}
-
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Name</label>
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="flex flex-col items-center gap-3">
+            <img
+              src={previewUrl}
+              alt="Profile preview"
+              className="w-24 h-24 rounded-full object-cover border-2 border-teal-500 shadow-md"
+            />
+            <label className="cursor-pointer inline-flex items-center gap-2 text-xs font-semibold px-4 py-2 rounded-xl bg-slate-900 text-white hover:bg-teal-600 transition">
+              <Upload className="w-3.5 h-3.5" />
+              <span>Choose Photo</span>
               <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your full name"
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                type="file"
+                accept="image/*"
+                onChange={handleFileChange}
+                className="hidden"
               />
-            </div>
+            </label>
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Email</label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
+          <div className="relative">
+            <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="text"
+              required
+              placeholder="Full name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm"
+            />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
-              />
-            </div>
+          <div className="relative">
+            <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="email"
+              required
+              placeholder="Email address"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm"
+            />
           </div>
+
+          <div className="relative">
+            <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+            <input
+              type="password"
+              required
+              minLength={6}
+              placeholder="Password (min 6 chars)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-transparent text-sm"
+            />
+          </div>
+
+          {error && (
+            <p className="text-xs font-medium text-rose-500 bg-rose-500/10 px-3 py-2 rounded-xl">
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"
             disabled={submitting}
-            className="premium-btn w-full py-3 rounded-2xl text-sm font-bold disabled:opacity-60"
+            className="premium-btn w-full py-3 rounded-2xl text-sm font-semibold disabled:opacity-60"
           >
             {submitting ? "Creating account..." : "Register"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-slate-500">
+        <p className="text-center text-xs text-slate-500">
           Already have an account?{" "}
           <Link href="/login" className="text-teal-600 font-semibold hover:underline">
-            Login
+            Sign in
           </Link>
         </p>
       </div>
-    </section>
+    </main>
   );
 }

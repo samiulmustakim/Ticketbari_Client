@@ -1,62 +1,244 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import api from "@/lib/api";
-import DashboardShell from "@/components/DashboardShell";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Receipt,
+  Loader2,
+  AlertCircle,
+  ArrowLeft,
+  Search,
+  CheckCircle2,
+} from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
+
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+
+function formatPaymentDate(value) {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function TransactionHistoryPage() {
+  const router = useRouter();
+  const { user, token, loading: authLoading } = useAuth();
+
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
-    api
-      .get("/api/payments/transactions")
-      .then((res) => setTransactions(res.data.transactions || []))
-      .catch(() => setTransactions([]))
-      .finally(() => setLoading(false));
-  }, []);
+    if (authLoading) return;
+    if (!user) {
+      router.replace("/login");
+    }
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    if (authLoading || !user?.email) return;
+    let active = true;
+
+    async function loadTransactions() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const activeToken =
+          token || (typeof window !== "undefined" ? localStorage.getItem("ticketbari_token") : null);
+
+        const headers = {
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        };
+
+        const endpoints = [
+          `${API_BASE}/api/payments/history?email=${encodeURIComponent(user.email)}`,
+          `${API_BASE}/api/payments/user?email=${encodeURIComponent(user.email)}`,
+          `${API_BASE}/api/bookings/user?email=${encodeURIComponent(user.email)}`,
+        ];
+
+        let list = [];
+        for (const url of endpoints) {
+          const res = await fetch(url, {
+            credentials: "include",
+            headers,
+            cache: "no-store",
+          });
+          if (!res.ok) continue;
+          const data = await res.json().catch(() => null);
+          const raw = Array.isArray(data)
+            ? data
+            : data?.transactions || data?.payments || data?.bookings || data?.data || [];
+
+          if (url.includes("/bookings/")) {
+            list = raw.filter(
+              (b) => String(b.status || "").toLowerCase() === "paid"
+            );
+          } else {
+            list = raw;
+          }
+          break;
+        }
+
+        const normalized = list.map((tx, idx) => {
+          const ticketObj = tx.ticket || tx.ticketId || {};
+          return {
+            _id: tx._id || tx.id || `tx_${idx}`,
+            transactionId:
+              tx.transactionId ||
+              tx.paymentIntentId ||
+              tx.stripeSessionId ||
+              tx.txId ||
+              `TXN-${String(idx + 1).padStart(4, "0")}`,
+            amount: Number(tx.amount ?? tx.totalPrice ?? tx.price ?? 0),
+            ticketTitle:
+              tx.ticketTitle || ticketObj.title || tx.title || "TicketBari Booking",
+            paymentDate:
+              tx.paidAt || tx.paymentDate || tx.createdAt || tx.updatedAt || null,
+            status: String(tx.status || "paid").toLowerCase(),
+          };
+        });
+
+        if (active) setTransactions(normalized);
+      } catch (err) {
+        if (active) setError(err?.message || "Failed to load transaction history.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadTransactions();
+    return () => {
+      active = false;
+    };
+  }, [authLoading, user?.email, token]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return transactions;
+    return transactions.filter(
+      (t) =>
+        String(t.transactionId).toLowerCase().includes(q) ||
+        String(t.ticketTitle).toLowerCase().includes(q)
+    );
+  }, [transactions, query]);
+
+  const totalSpent = useMemo(
+    () => filtered.reduce((sum, item) => sum + Number(item.amount || 0), 0),
+    [filtered]
+  );
+
+  if (authLoading || loading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center gap-2 text-slate-500">
+        <Loader2 className="w-6 h-6 animate-spin text-teal-600" />
+        <span className="text-sm font-medium">Loading transaction history...</span>
+      </div>
+    );
+  }
 
   return (
-    <DashboardShell requiredRole="user">
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold">Transaction History</h1>
-          <p className="text-sm text-slate-500">All completed Stripe ticket payments.</p>
+    <section className="max-w-6xl mx-auto px-4 py-10 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <Link
+            href="/dashboard/user/bookings"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-600 hover:underline"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to My Booked Tickets
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight flex items-center gap-2.5">
+            <Receipt className="w-7 h-7 text-teal-600" />
+            <span>Transaction History</span>
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            All completed Stripe payments for your TicketBari bookings.
+          </p>
         </div>
 
-        <div className="glass-panel rounded-3xl overflow-x-auto">
-          {loading ? (
-            <div className="flex justify-center py-14">
-              <div className="w-9 h-9 rounded-full border-4 border-teal-600 border-t-transparent animate-spin" />
-            </div>
-          ) : transactions.length === 0 ? (
-            <div className="p-10 text-center text-slate-500">No transactions yet.</div>
-          ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="border-b border-slate-200 dark:border-slate-800 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="py-3.5 px-4">Transaction ID</th>
-                  <th className="py-3.5 px-4">Ticket Title</th>
-                  <th className="py-3.5 px-4">Amount</th>
-                  <th className="py-3.5 px-4">Payment Date</th>
+        <div className="glass-panel rounded-2xl px-5 py-3 border border-white/10 text-right">
+          <p className="text-xs text-slate-500">Total Paid</p>
+          <p className="text-2xl font-extrabold text-teal-600">৳{totalSpent}</p>
+        </div>
+      </div>
+
+      <div className="relative max-w-md">
+        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search by Transaction ID or Ticket Title..."
+          className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-300 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+        />
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-600 text-sm">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {filtered.length === 0 ? (
+        <div className="glass-panel rounded-3xl p-10 text-center space-y-3">
+          <p className="font-semibold">No Stripe transactions found yet.</p>
+          <Link
+            href="/dashboard/user/bookings"
+            className="inline-block premium-btn px-5 py-2.5 rounded-2xl text-sm font-bold"
+          >
+            Go to My Booked Tickets
+          </Link>
+        </div>
+      ) : (
+        <div className="glass-panel rounded-3xl overflow-hidden border border-white/10 shadow-xl">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-slate-200/80 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/70">
+                  <th className="py-3.5 px-5 font-bold">Transaction ID</th>
+                  <th className="py-3.5 px-5 font-bold">Ticket Title</th>
+                  <th className="py-3.5 px-5 font-bold">Amount</th>
+                  <th className="py-3.5 px-5 font-bold">Payment Date</th>
+                  <th className="py-3.5 px-5 font-bold">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
-                {transactions.map((t) => (
-                  <tr key={t._id}>
-                    <td className="py-3.5 px-4 font-mono text-xs">{t.transactionId}</td>
-                    <td className="py-3.5 px-4 font-medium">{t.ticketTitle}</td>
-                    <td className="py-3.5 px-4 font-bold text-teal-600">${t.amount}</td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {new Date(t.paymentDate).toLocaleString()}
+              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/80">
+                {filtered.map((tx) => (
+                  <tr
+                    key={tx._id}
+                    className="hover:bg-teal-500/5 transition-colors"
+                  >
+                    <td className="py-3.5 px-5 font-mono text-xs font-semibold text-teal-700 dark:text-teal-300">
+                      {tx.transactionId}
+                    </td>
+                    <td className="py-3.5 px-5 font-semibold">{tx.ticketTitle}</td>
+                    <td className="py-3.5 px-5 font-extrabold">৳{tx.amount}</td>
+                    <td className="py-3.5 px-5 text-slate-600 dark:text-slate-300">
+                      {formatPaymentDate(tx.paymentDate)}
+                    </td>
+                    <td className="py-3.5 px-5">
+                      <span className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-600">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {tx.status}
+                      </span>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          )}
+          </div>
         </div>
-      </div>
-    </DashboardShell>
+      )}
+    </section>
   );
 }

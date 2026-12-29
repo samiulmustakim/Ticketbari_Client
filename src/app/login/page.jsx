@@ -6,9 +6,12 @@ import { useRouter } from "next/navigation";
 import { LogIn, Mail, Lock } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
+
 export default function LoginPage() {
   const router = useRouter();
-  const { syncAndLogin } = useAuth();
+  const { syncAndLogin, persistAuth, getDashboardPath } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,14 +24,36 @@ export default function LoginPage() {
     setSubmitting(true);
 
     try {
-      await syncAndLogin({
-        name: email.split("@")[0],
-        email,
-        photoURL: "",
+      const cleanEmail = email.trim().toLowerCase();
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email: cleanEmail, password }),
       });
-      router.push("/");
-    } catch (err) {
-      setError(err?.response?.data?.message || "Login failed. Please check credentials.");
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message || "Login failed. Please check credentials.");
+        return;
+      }
+
+      const userObj = data?.user;
+      const token = data?.token || null;
+
+      if (typeof persistAuth === "function") {
+        persistAuth(userObj, token);
+      } else {
+        localStorage.setItem("ticketbari_user", JSON.stringify(userObj));
+        if (token) localStorage.setItem("ticketbari_token", token);
+      }
+
+      const nextPath =
+        typeof getDashboardPath === "function" ? getDashboardPath(userObj?.role) : "/";
+      router.push(nextPath || "/");
+      router.refresh();
+    } catch {
+      setError(`Network error while logging in. Check ${API_BASE} backend.`);
     } finally {
       setSubmitting(false);
     }
@@ -38,18 +63,23 @@ export default function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      // Connects with BetterAuth Google OAuth flow when configured; syncs MongoDB + JWT
-      const googleEmail = prompt("Enter Google account email for BetterAuth demo sync:") || "";
+      const googleEmail =
+        (prompt("Enter Google account email for BetterAuth demo sync:") || "").trim().toLowerCase();
       if (!googleEmail.includes("@")) {
         setError("Please enter a valid Google email.");
         return;
       }
-      await syncAndLogin({
-        name: googleEmail.split("@")[0],
-        email: googleEmail,
-        photoURL: "https://i.ibb.co/4pDNDk1/avatar.png",
-      });
+
+      if (typeof syncAndLogin === "function") {
+        await syncAndLogin({
+          name: googleEmail.split("@")[0],
+          email: googleEmail,
+          photoURL: DEFAULT_AVATAR,
+        });
+      }
+
       router.push("/");
+      router.refresh();
     } catch {
       setError("Google sign-in failed.");
     } finally {

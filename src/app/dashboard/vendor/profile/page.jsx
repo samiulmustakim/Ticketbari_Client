@@ -1,34 +1,62 @@
 "use client";
 
-import DashboardShell from "@/components/DashboardShell";
+import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 
+const DEFAULT_AVATAR = "https://i.ibb.co/4pDNDk1/avatar.png";
+
 export default function VendorProfilePage() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <div className="py-16 text-center text-slate-400">Loading profile...</div>;
+  }
+
+  if (!user) {
+    return (
+      <div className="max-w-md mx-auto my-12 p-6 rounded-3xl glass-panel text-center space-y-4">
+        <p className="text-sm text-slate-500">You are not signed in yet.</p>
+        <Link href="/login" className="inline-block premium-btn px-5 py-2.5 rounded-xl text-sm font-semibold">
+          Go to Login
+        </Link>
+      </div>
+    );
+  }
+
+  const avatarSrc = user.photoURL || user.avatar || user.image || DEFAULT_AVATAR;
 
   return (
-    <DashboardShell requiredRole="vendor">
-      <div className="glass-panel rounded-3xl p-8 flex flex-col sm:flex-row items-center gap-6">
+    <section className="max-w-xl mx-auto my-8 p-8 rounded-3xl glass-panel space-y-6">
+      <div className="flex items-center gap-5">
         <img
-          src={user?.photoURL || "https://i.ibb.co/4pDNDk1/avatar.png"}
-          alt={user?.name}
-          className="w-24 h-24 rounded-full object-cover border-4 border-teal-500/30"
+          src={avatarSrc}
+          alt={user.name || "Vendor"}
+          referrerPolicy="no-referrer"
+          onError={(e) => {
+            e.currentTarget.src = DEFAULT_AVATAR;
+          }}
+          className="w-24 h-24 rounded-full object-cover border-2 border-amber-500 shadow-lg"
         />
-        <div className="space-y-1.5 text-center sm:text-left">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-            <span className="inline-block px-3 py-0.5 rounded-full text-xs font-bold uppercase bg-teal-600/15 text-teal-700 dark:text-teal-300">
-              {user?.role}
-            </span>
-            {user?.isFraud && (
-              <span className="inline-block px-3 py-0.5 rounded-full text-xs font-bold uppercase bg-rose-500/15 text-rose-600">
-                Marked as Fraud
-              </span>
-            )}
-          </div>
-          <h1 className="text-2xl font-extrabold">{user?.name}</h1>
-          <p className="text-sm text-slate-500">{user?.email}</p>
+        <div className="space-y-1">
+          <h1 className="text-2xl font-bold">{user.name}</h1>
+          <p className="text-sm text-slate-500">{user.email}</p>
+          <span className="inline-block text-xs font-semibold uppercase px-3 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300">
+            Role: {user.role || "vendor"}
+          </span>
         </div>
       </div>
-    </DashboardShell>
+
+      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-3">
+        <Link href="/dashboard/vendor/add-ticket" className="premium-btn px-4 py-2.5 rounded-xl text-sm font-semibold">
+          Add Ticket
+        </Link>
+        <Link
+          href="/dashboard/vendor/my-tickets"
+          className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold hover:border-teal-500 transition"
+        >
+          My Added Tickets
+        </Link>
+      </div>
+    </section>
   );
 }

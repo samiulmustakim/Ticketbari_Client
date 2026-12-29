@@ -33,9 +33,9 @@ const ROLE_LINKS = {
   ],
   admin: [
     { label: "Admin Profile", href: "/dashboard/admin/profile", icon: UserCircle2 },
-    { label: "Manage Tickets", href: "/dashboard/admin/tickets", icon: ShieldCheck },
-    { label: "Manage Users", href: "/dashboard/admin/users", icon: Users },
-    { label: "Advertise Tickets", href: "/dashboard/admin/advertise", icon: Megaphone },
+    { label: "Manage Tickets", href: "/dashboard/admin/manage-tickets", icon: ShieldCheck },
+    { label: "Manage Users", href: "/dashboard/admin/manage-users", icon: Users },
+    { label: "Advertise Tickets", href: "/dashboard/admin/advertise-tickets", icon: Megaphone },
   ],
 };
 
@@ -45,18 +45,30 @@ export default function DashboardShell({ requiredRole, children }) {
   const { user, loading } = useAuth();
   const [open, setOpen] = useState(false);
 
+  const normalizedRole = String(user?.role || "user").toLowerCase();
+  const normalizedRequired = requiredRole
+    ? String(requiredRole).toLowerCase()
+    : null;
+
   useEffect(() => {
     if (loading) return;
+
     if (!user) {
-      router.replace("/login");
+      if (pathname !== "/login") {
+        router.replace("/login");
+      }
       return;
     }
-    if (requiredRole && user.role !== requiredRole) {
-      router.replace(`/dashboard/${user.role}/profile`);
-    }
-  }, [user, loading, requiredRole, router]);
 
-  if (loading || !user || (requiredRole && user.role !== requiredRole)) {
+    if (normalizedRequired && normalizedRole !== normalizedRequired) {
+      const target = `/dashboard/${normalizedRole}/profile`;
+      if (pathname !== target) {
+        router.replace(target);
+      }
+    }
+  }, [user, loading, normalizedRole, normalizedRequired, pathname, router]);
+
+  if (loading) {
     return (
       <div className="flex justify-center py-24">
         <div className="w-10 h-10 rounded-full border-4 border-teal-600 border-t-transparent animate-spin" />
@@ -64,13 +76,27 @@ export default function DashboardShell({ requiredRole, children }) {
     );
   }
 
-  const links = ROLE_LINKS[user.role] || ROLE_LINKS.user;
+  if (!user) {
+    return null;
+  }
+
+  if (normalizedRequired && normalizedRole !== normalizedRequired) {
+    return (
+      <div className="flex justify-center py-24">
+        <div className="w-10 h-10 rounded-full border-4 border-teal-600 border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  const links = ROLE_LINKS[normalizedRole] || ROLE_LINKS.user;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       {/* Mobile Drawer Toggle */}
       <div className="lg:hidden flex items-center justify-between glass-panel rounded-2xl px-4 py-3">
-        <span className="text-sm font-bold capitalize">{user.role} Dashboard</span>
+        <span className="text-sm font-bold capitalize">
+          {normalizedRole} Dashboard
+        </span>
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
@@ -88,7 +114,7 @@ export default function DashboardShell({ requiredRole, children }) {
       >
         <div className="px-3 py-2 mb-2 border-b border-slate-200/70 dark:border-slate-800">
           <p className="text-xs font-bold uppercase tracking-widest text-teal-600">
-            {user.role} Panel
+            {normalizedRole} Panel
           </p>
           <p className="text-sm font-bold truncate mt-0.5">{user.name}</p>
         </div>
