@@ -4,12 +4,21 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   Search,
-  ShieldCheck,
-  UserX,
-  CheckCircle2,
   RefreshCw,
+  Save,
+  Megaphone,
+  Check,
+  Plus,
+  X,
+  ArrowRight,
+  Layers,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+const MAX_ADS = 6;
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 function getStoredToken() {
   if (typeof window === "undefined") return "";
@@ -21,371 +30,615 @@ function getStoredToken() {
   );
 }
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+function readIsDarkTheme() {
+  if (typeof document === "undefined") return true;
+  const root = document.documentElement;
+  if (root.classList.contains("dark")) return true;
+  if (root.getAttribute("data-theme") === "dark") return true;
+  const stored =
+    typeof localStorage !== "undefined"
+      ? localStorage.getItem("theme") || localStorage.getItem("ticketbari-theme")
+      : null;
+  if (stored === "dark") return true;
+  if (stored === "light") return false;
+  return true;
+}
 
-export default function ManageUsersPage() {
-  const [users, setUsers] = useState([]);
+export default function AdvertiseTicketsPage() {
+  const [tickets, setTickets] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([]);
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("all");
+  const [modeFilter, setModeFilter] = useState("all");
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState("");
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const tableRef = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [isDark, setIsDark] = useState(true);
+  const containerRef = useRef(null);
+
+  // Keep local theme state synced with Navbar/Root toggle (class, data-theme, storage)
+  useEffect(() => {
+    setIsDark(readIsDarkTheme());
+
+    const root = document.documentElement;
+    const observer = new MutationObserver(() => {
+      setIsDark(readIsDarkTheme());
+    });
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: ["class", "data-theme"],
+    });
+
+    const onStorage = () => setIsDark(readIsDarkTheme());
+    window.addEventListener("storage", onStorage);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   const handleMouseMove = (e) => {
-    const el = tableRef.current;
+    const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     el.style.setProperty("--mx", `${e.clientX - rect.left}px`);
     el.style.setProperty("--my", `${e.clientY - rect.top}px`);
   };
 
-  const fetchUsers = async () => {
+  const fetchTickets = async () => {
     setLoading(true);
-    setError("");
+    setNotice(null);
 
     try {
       const token = getStoredToken();
-      const res = await fetch(`${API_BASE}/api/admin/users`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      const res = await fetch(`${API_BASE}/api/admin/tickets`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: "no-store",
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.message || `Failed to load users (${res.status})`);
+        throw new Error(data?.message || `Failed to load tickets (${res.status})`);
       }
 
-      const list = Array.isArray(data)
-        ? data
-        : data.users || data.data || [];
-      setUsers(list);
+      const raw = Array.isArray(data) ? data : data.tickets || data.data || [];
+      const approved = raw.filter(
+        (t) => (t.status || "approved").toLowerCase() === "approved"
+      );
+
+      setTickets(approved);
+      const featured = approved
+        .filter((t) => Boolean(t.isAdvertised || t.advertised))
+        .slice(0, MAX_ADS)
+        .map((t) => t._id);
+      setSelectedIds(featured);
     } catch (err) {
-      setError(err?.message || "Could not load users.");
+      setNotice({
+        type: "error",
+        text: err?.message || "Could not load tickets.",
+      });
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchUsers();
+    fetchTickets();
   }, []);
 
-  const handleRoleChange = async (userId, nextRole) => {
-    setBusyId(userId);
-    setError("");
-    setMessage("");
+  const toggleSlot = (id) => {
+    setNotice(null);
+    setSelectedIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      if (prev.length >= MAX_ADS) {
+        setNotice({
+          type: "error",
+          text: `You can feature up to ${MAX_ADS} tickets on the homepage.`,
+        });
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setNotice(null);
 
     try {
       const token = getStoredToken();
-      const res = await fetch(`${API_BASE}/api/admin/users/${userId}/role`, {
+      const res = await fetch(`${API_BASE}/api/admin/tickets/advertise`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ role: nextRole }),
+        body: JSON.stringify({ ticketIds: selectedIds.slice(0, MAX_ADS) }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.message || "Role update failed.");
+        throw new Error(data?.message || "Failed to save featured tickets.");
       }
 
-      setUsers((prev) =>
-        prev.map((u) => (u._id === userId ? { ...u, role: nextRole } : u))
-      );
-      setMessage("User role updated.");
+      setNotice({
+        type: "success",
+        text: `Saved ${selectedIds.length} of ${MAX_ADS} featured tickets.`,
+      });
     } catch (err) {
-      setError(err?.message || "Could not update role.");
+      setNotice({
+        type: "error",
+        text: err?.message || "Could not save advertisement list.",
+      });
     } finally {
-      setBusyId("");
+      setSaving(false);
     }
   };
 
-  const handleStatusToggle = async (user) => {
-    const nextStatus = user.status === "blocked" ? "active" : "blocked";
-    setBusyId(user._id);
-    setError("");
-    setMessage("");
+  const selectedTickets = useMemo(
+    () =>
+      selectedIds
+        .map((id) => tickets.find((t) => t._id === id))
+        .filter(Boolean),
+    [selectedIds, tickets]
+  );
 
-    try {
-      const token = getStoredToken();
-      const res = await fetch(
-        `${API_BASE}/api/admin/users/${user._id}/status`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ status: nextStatus }),
-        }
-      );
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.message || "Status update failed.");
-      }
-
-      setUsers((prev) =>
-        prev.map((u) =>
-          u._id === user._id ? { ...u, status: nextStatus } : u
-        )
-      );
-      setMessage(
-        nextStatus === "blocked" ? "User blocked." : "User reactivated."
-      );
-    } catch (err) {
-      setError(err?.message || "Could not update status.");
-    } finally {
-      setBusyId("");
-    }
-  };
-
-  const filteredUsers = useMemo(() => {
+  const filteredTickets = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users.filter((u) => {
-      const roleMatch = roleFilter === "all" || u.role === roleFilter;
-      const textMatch =
+    return tickets.filter((t) => {
+      const mode = String(t.transportType || t.type || "all").toLowerCase();
+      const modeOk = modeFilter === "all" || mode === modeFilter;
+      const textOk =
         !q ||
-        String(u.name || "").toLowerCase().includes(q) ||
-        String(u.email || "").toLowerCase().includes(q) ||
-        String(u.role || "").toLowerCase().includes(q);
-      return roleMatch && textMatch;
+        String(t.title || "").toLowerCase().includes(q) ||
+        String(t.from || "").toLowerCase().includes(q) ||
+        String(t.to || "").toLowerCase().includes(q) ||
+        String(t.vendorName || t.vendorEmail || "").toLowerCase().includes(q);
+      return modeOk && textOk;
     });
-  }, [users, search, roleFilter]);
+  }, [tickets, search, modeFilter]);
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="space-y-6 rounded-3xl bg-white/85 p-4 text-slate-900 sm:p-6 dark:bg-[#09051a]/75 dark:text-slate-100">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-wrap items-center justify-between gap-3"
+      <section
+        ref={containerRef}
+        onMouseMove={handleMouseMove}
+        data-theme={isDark ? "dark" : "light"}
+        className={cn(
+          "relative min-h-[80vh] overflow-hidden rounded-3xl border p-4 transition-colors duration-200 sm:p-6",
+          isDark
+            ? "border-violet-500/25 bg-[#09051a] text-slate-100 shadow-[0_0_60px_rgba(124,58,237,0.14)]"
+            : "border-violet-200/90 bg-[#f7f5ff] text-slate-900 shadow-sm"
+        )}
+      >
+        {/* Subtle Aurora Glow */}
+        <div
+          className={cn(
+            "pointer-events-none absolute -top-28 left-1/4 h-72 w-72 rounded-full blur-3xl",
+            isDark ? "bg-fuchsia-600/20" : "bg-violet-400/20"
+          )}
+        />
+        <div
+          className={cn(
+            "pointer-events-none absolute -bottom-28 right-1/5 h-72 w-72 rounded-full blur-3xl",
+            isDark ? "bg-indigo-600/20" : "bg-fuchsia-300/20"
+          )}
+        />
+
+        {/* Header */}
+        <header
+          className={cn(
+            "relative z-10 flex flex-col justify-between gap-4 border-b pb-5 md:flex-row md:items-end",
+            isDark ? "border-white/10" : "border-violet-900/10"
+          )}
         >
           <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-violet-600 dark:text-fuchsia-300">
-              Access Control
-            </p>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white md:text-3xl">
-              Manage <span className="text-gradient-aurora">Users</span>
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              View accounts, update roles, and block or unblock users.
-            </p>
-          </div>
-
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={fetchUsers}
-            disabled={loading}
-            className="aurora-card inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-800 transition disabled:opacity-50 dark:text-slate-200"
-          >
-            <RefreshCw
+            <div
               className={cn(
-                "relative z-10 h-3.5 w-3.5 text-violet-600 dark:text-fuchsia-300",
-                loading && "animate-spin"
+                "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold",
+                isDark
+                  ? "border-fuchsia-400/30 bg-fuchsia-500/15 text-fuchsia-200"
+                  : "border-violet-500/25 bg-violet-500/10 text-violet-700"
               )}
-            />
-            <span className="relative z-10">Refresh</span>
-          </motion.button>
-        </motion.div>
-
-        <div className="aurora-card flex flex-wrap items-center gap-3 p-4">
-          <div className="relative z-10 min-w-[220px] flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-violet-500 dark:text-fuchsia-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email, or role..."
-              className="w-full rounded-2xl border border-slate-900/15 bg-white/90 py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
-            />
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              Homepage Spotlight
+            </div>
+            <h1
+              className={cn(
+                "mt-2 text-2xl font-extrabold tracking-tight sm:text-3xl",
+                isDark ? "text-white" : "text-slate-950"
+              )}
+            >
+              Advertise{" "}
+              <span className="bg-gradient-to-r from-fuchsia-500 via-violet-500 to-indigo-400 bg-clip-text text-transparent">
+                Tickets
+              </span>
+            </h1>
+            <p
+              className={cn(
+                "mt-1 text-sm",
+                isDark ? "text-slate-400" : "text-slate-600"
+              )}
+            >
+              Select up to {MAX_ADS} approved tickets to display in the landing page showcase.
+            </p>
           </div>
 
-          <div className="relative z-10 flex items-center gap-1.5">
-            {["all", "user", "vendor", "admin"].map((role) => {
-              const active = roleFilter === role;
-              return (
-                <button
-                  key={role}
-                  type="button"
-                  onClick={() => setRoleFilter(role)}
-                  className={cn(
-                    "relative rounded-xl px-3.5 py-2 text-xs font-bold capitalize transition-colors",
-                    active
-                      ? "text-white"
-                      : "bg-slate-900/[0.05] text-slate-700 hover:text-slate-950 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:text-white"
-                  )}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="admin-users-filter-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 420,
-                        damping: 32,
-                      }}
-                      className="absolute inset-0 rounded-xl bg-gradient-to-r from-fuchsia-600 via-violet-600 to-indigo-600"
-                    />
-                  )}
-                  <span className="relative z-10">{role}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={fetchTickets}
+              disabled={loading || saving}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-xs font-bold transition disabled:opacity-50",
+                isDark
+                  ? "border-white/15 bg-[#120b29] text-slate-100 hover:border-fuchsia-400/40 hover:bg-[#191038]"
+                  : "border-violet-900/15 bg-white text-slate-800 hover:bg-violet-50"
+              )}
+            >
+              <RefreshCw
+                className={cn(
+                  "h-3.5 w-3.5",
+                  isDark ? "text-fuchsia-300" : "text-violet-600",
+                  loading && "animate-spin"
+                )}
+              />
+              Refresh
+            </button>
 
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.98 }}
+              onClick={handleSave}
+              disabled={saving || loading}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-fuchsia-600 via-violet-600 to-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-lg shadow-violet-600/30 transition hover:brightness-110 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {saving
+                ? "Saving..."
+                : `Save Changes (${selectedIds.length}/${MAX_ADS})`}
+            </motion.button>
+          </div>
+        </header>
+
+        {/* Notice */}
         <AnimatePresence>
-          {error && (
+          {notice && (
             <motion.div
-              initial={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
-              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-600 dark:text-rose-300"
+              className={cn(
+                "relative z-10 mt-4 flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-semibold",
+                notice.type === "error"
+                  ? isDark
+                    ? "border-rose-500/40 bg-rose-950/85 text-rose-200"
+                    : "border-rose-300 bg-rose-50 text-rose-700"
+                  : isDark
+                    ? "border-emerald-500/40 bg-emerald-950/85 text-emerald-200"
+                    : "border-emerald-300 bg-emerald-50 text-emerald-800"
+              )}
             >
-              {error}
-            </motion.div>
-          )}
-
-          {message && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-700 dark:text-emerald-300"
-            >
-              {message}
+              {notice.type === "error" ? (
+                <AlertCircle className="h-4 w-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              )}
+              <span>{notice.text}</span>
             </motion.div>
           )}
         </AnimatePresence>
 
-        <div
-          ref={tableRef}
-          onMouseMove={handleMouseMove}
-          className="aurora-card overflow-x-auto bg-white/95 dark:bg-[#100a24]/85"
-        >
-          <table className="relative z-10 w-full text-left text-sm">
-            <thead className="border-b border-slate-900/10 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:text-slate-400">
-              <tr>
-                <th className="px-5 py-4">User</th>
-                <th className="px-5 py-4">Role</th>
-                <th className="px-5 py-4">Status</th>
-                <th className="px-5 py-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-900/10 dark:divide-white/10">
-              {loading ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-5 py-12 text-center text-slate-500 dark:text-slate-400"
-                  >
-                    Loading users...
-                  </td>
-                </tr>
-              ) : filteredUsers.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={4}
-                    className="px-5 py-12 text-center text-slate-500 dark:text-slate-400"
-                  >
-                    No users found.
-                  </td>
-                </tr>
-              ) : (
-                filteredUsers.map((user, idx) => {
-                  const isBlocked = user.status === "blocked";
-                  const isBusy = busyId === user._id;
+        {/* Split Layout */}
+        <div className="relative z-10 mt-6 grid gap-6 lg:grid-cols-12">
+          {/* Left: Featured Slots */}
+          <aside className="lg:col-span-4">
+            <div
+              className={cn(
+                "aurora-card sticky top-6 rounded-2xl border p-4",
+                isDark
+                  ? "border-violet-500/20 bg-[#100926]/95"
+                  : "border-violet-900/10 bg-white/95 shadow-sm"
+              )}
+            >
+              <div
+                className={cn(
+                  "flex items-center justify-between border-b pb-3",
+                  isDark ? "border-white/10" : "border-violet-900/10"
+                )}
+              >
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-2 text-xs font-bold tracking-wider uppercase",
+                    isDark ? "text-slate-200" : "text-slate-800"
+                  )}
+                >
+                  <Layers
+                    className={cn(
+                      "h-4 w-4",
+                      isDark ? "text-fuchsia-400" : "text-violet-600"
+                    )}
+                  />
+                  Featured Slots
+                </span>
+                <span
+                  className={cn(
+                    "rounded-md px-2 py-0.5 font-mono text-xs font-bold",
+                    isDark
+                      ? "bg-white/10 text-fuchsia-200"
+                      : "bg-violet-100 text-violet-800"
+                  )}
+                >
+                  {selectedIds.length}/{MAX_ADS}
+                </span>
+              </div>
+
+              <div className="mt-3 space-y-2">
+                {Array.from({ length: MAX_ADS }).map((_, i) => {
+                  const item = selectedTickets[i];
+                  if (!item) {
+                    return (
+                      <div
+                        key={`slot-${i}`}
+                        className={cn(
+                          "flex items-center justify-between rounded-xl border border-dashed px-3.5 py-2.5 text-xs",
+                          isDark
+                            ? "border-white/10 bg-[#0b061b]/70 text-slate-500"
+                            : "border-violet-900/15 bg-violet-50/50 text-slate-400"
+                        )}
+                      >
+                        <span>Slot {i + 1} · Available</span>
+                        <span className="text-[11px] font-medium">Empty</span>
+                      </div>
+                    );
+                  }
 
                   return (
-                    <motion.tr
-                      key={user._id}
-                      initial={{ opacity: 0, y: 18 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.35,
-                        delay: Math.min(idx * 0.04, 0.25),
-                      }}
-                      className="transition-colors hover:bg-violet-500/[0.05] dark:hover:bg-fuchsia-500/[0.06]"
+                    <div
+                      key={item._id}
+                      className={cn(
+                        "flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5",
+                        isDark
+                          ? "border-fuchsia-400/35 bg-fuchsia-500/10"
+                          : "border-violet-500/25 bg-violet-500/[0.07]"
+                      )}
                     >
-                      <td className="px-5 py-4">
-                        <p className="font-bold text-slate-900 dark:text-white">
-                          {user.name || "Unnamed User"}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
-                          {user.email}
-                        </p>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <select
-                          value={user.role || "user"}
-                          disabled={isBusy}
-                          onChange={(e) =>
-                            handleRoleChange(user._id, e.target.value)
-                          }
-                          className="rounded-xl border border-slate-900/15 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 focus:border-violet-500 focus:outline-none disabled:opacity-50 dark:border-white/15 dark:bg-slate-950/80 dark:text-white dark:focus:border-fuchsia-400"
-                        >
-                          <option value="user">user</option>
-                          <option value="vendor">vendor</option>
-                          <option value="admin">admin</option>
-                        </select>
-                      </td>
-
-                      <td className="px-5 py-4">
-                        <span
+                      <div className="min-w-0">
+                        <p
                           className={cn(
-                            "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold",
-                            isBlocked
-                              ? "border-rose-500/35 bg-rose-500/15 text-rose-600 dark:text-rose-300"
-                              : "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            "truncate text-xs font-bold",
+                            isDark ? "text-white" : "text-slate-900"
                           )}
                         >
-                          {isBlocked ? (
-                            <UserX className="h-3.5 w-3.5" />
-                          ) : (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          )}
-                          {isBlocked ? "blocked" : "active"}
-                        </span>
-                      </td>
-
-                      <td className="px-5 py-4 text-right">
-                        <motion.button
-                          type="button"
-                          whileTap={{ scale: 0.96 }}
-                          disabled={isBusy}
-                          onClick={() => handleStatusToggle(user)}
+                          <span
+                            className={cn(
+                              "mr-1.5",
+                              isDark ? "text-fuchsia-300" : "text-violet-600"
+                            )}
+                          >
+                            {i + 1}.
+                          </span>
+                          {item.title || "Untitled Ticket"}
+                        </p>
+                        <p
                           className={cn(
-                            "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-50",
-                            isBlocked
-                              ? "bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/30 dark:text-emerald-300"
-                              : "bg-rose-500/20 text-rose-700 hover:bg-rose-500/30 dark:text-rose-300"
+                            "truncate text-[11px]",
+                            isDark ? "text-slate-400" : "text-slate-500"
                           )}
                         >
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          {isBusy
-                            ? "Saving..."
-                            : isBlocked
-                              ? "Unblock"
-                              : "Block"}
-                        </motion.button>
-                      </td>
-                    </motion.tr>
+                          {item.from} → {item.to}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleSlot(item._id)}
+                        aria-label="Remove ticket"
+                        className={cn(
+                          "rounded-lg p-1 transition",
+                          isDark
+                            ? "text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+                            : "text-slate-500 hover:bg-rose-500/10 hover:text-rose-600"
+                        )}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
                   );
-                })
+                })}
+              </div>
+            </div>
+          </aside>
+
+          {/* Right: Filter + Ticket List */}
+          <div className="space-y-4 lg:col-span-8">
+            <div
+              className={cn(
+                "aurora-card flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center",
+                isDark
+                  ? "border-violet-500/20 bg-[#100926]/95"
+                  : "border-violet-900/10 bg-white/95 shadow-sm"
               )}
-            </tbody>
-          </table>
+            >
+              <div className="relative flex-1">
+                <Search
+                  className={cn(
+                    "pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2",
+                    isDark ? "text-fuchsia-300/80" : "text-violet-500"
+                  )}
+                />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by title, route, or vendor..."
+                  className={cn(
+                    "w-full rounded-xl border py-2 pr-3 pl-9 text-sm focus:outline-none",
+                    isDark
+                      ? "border-white/15 bg-[#09051a] text-white placeholder:text-slate-500 focus:border-fuchsia-400"
+                      : "border-violet-900/15 bg-violet-50/50 text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:bg-white"
+                  )}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {["all", "bus", "train", "launch", "flight"].map((mode) => {
+                  const active = modeFilter === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setModeFilter(mode)}
+                      className={cn(
+                        "rounded-lg px-3 py-1.5 text-xs font-bold capitalize transition",
+                        active
+                          ? "bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white shadow-sm"
+                          : isDark
+                            ? "text-slate-300 hover:bg-white/10 hover:text-white"
+                            : "text-slate-600 hover:bg-violet-100/80 hover:text-slate-950"
+                      )}
+                    >
+                      {mode}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div
+              className={cn(
+                "aurora-card overflow-hidden rounded-2xl border",
+                isDark
+                  ? "border-violet-500/20 bg-[#100926]/95"
+                  : "border-violet-900/10 bg-white/95 shadow-sm"
+              )}
+            >
+              {loading ? (
+                <div
+                  className={cn(
+                    "py-16 text-center text-sm",
+                    isDark ? "text-slate-400" : "text-slate-500"
+                  )}
+                >
+                  Loading approved tickets...
+                </div>
+              ) : filteredTickets.length === 0 ? (
+                <div
+                  className={cn(
+                    "py-16 text-center text-sm",
+                    isDark ? "text-slate-400" : "text-slate-500"
+                  )}
+                >
+                  No approved tickets match your filter.
+                </div>
+              ) : (
+                <div
+                  className={cn(
+                    "divide-y",
+                    isDark ? "divide-white/10" : "divide-violet-900/10"
+                  )}
+                >
+                  {filteredTickets.map((ticket) => {
+                    const selected = selectedIds.includes(ticket._id);
+                    const full = !selected && selectedIds.length >= MAX_ADS;
+
+                    return (
+                      <div
+                        key={ticket._id}
+                        className={cn(
+                          "flex flex-col justify-between gap-3 px-4 py-3.5 transition sm:flex-row sm:items-center",
+                          selected &&
+                            (isDark
+                              ? "bg-fuchsia-500/[0.08]"
+                              : "bg-violet-500/[0.06]")
+                        )}
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={cn(
+                                "rounded-md px-2 py-0.5 text-[10px] font-extrabold uppercase",
+                                isDark
+                                  ? "bg-white/10 text-fuchsia-200"
+                                  : "bg-violet-100 text-violet-700"
+                              )}
+                            >
+                              {ticket.transportType || ticket.type || "ticket"}
+                            </span>
+                            <span
+                              className={cn(
+                                "text-sm font-bold",
+                                isDark ? "text-white" : "text-slate-950"
+                              )}
+                            >
+                              {ticket.title || "Untitled Ticket"}
+                            </span>
+                          </div>
+                          <div
+                            className={cn(
+                              "flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs",
+                              isDark ? "text-slate-400" : "text-slate-500"
+                            )}
+                          >
+                            <span className="inline-flex items-center gap-1">
+                              {ticket.from || "Origin"}
+                              <ArrowRight className="h-3 w-3" />
+                              {ticket.to || "Destination"}
+                            </span>
+                            <span>·</span>
+                            <span>
+                              {ticket.vendorName ||
+                                ticket.vendorEmail ||
+                                "Verified Vendor"}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-4 sm:justify-end">
+                          <span
+                            className={cn(
+                              "text-sm font-extrabold tabular-nums",
+                              isDark ? "text-white" : "text-slate-900"
+                            )}
+                          >
+                            ${ticket.fare ?? ticket.price ?? 0}
+                          </span>
+
+                          <button
+                            type="button"
+                            disabled={full || saving}
+                            onClick={() => toggleSlot(ticket._id)}
+                            className={cn(
+                              "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-40",
+                              selected
+                                ? "bg-gradient-to-r from-fuchsia-600 to-violet-600 text-white shadow-sm"
+                                : isDark
+                                  ? "border border-white/15 bg-[#170e36] text-slate-100 hover:border-fuchsia-400/50 hover:bg-[#21144d]"
+                                  : "border border-violet-900/15 bg-white text-slate-800 hover:bg-violet-50"
+                            )}
+                          >
+                            {selected ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                Featured
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="h-3.5 w-3.5" />
+                                Feature
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
     </MotionConfig>
   );
 }
