@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, MotionConfig } from "framer-motion";
 import {
@@ -15,57 +16,15 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 const TYPE_META = {
   Plane: { icon: Plane, badge: "from-sky-600 to-indigo-700" },
+  Flight: { icon: Plane, badge: "from-sky-600 to-indigo-700" },
   Train: { icon: Train, badge: "from-emerald-600 to-teal-700" },
   Bus: { icon: Bus, badge: "from-amber-500 to-orange-600" },
   Launch: { icon: Ship, badge: "from-fuchsia-600 to-purple-700" },
 };
-
-const FALLBACK_TICKETS = [
-  {
-    _id: "spot-1",
-    type: "Plane",
-    price: 5200,
-    schedule: "Jan 8, 04:15 PM",
-    quantity: 12,
-    from: "Dhaka",
-    to: "Cox's Bazar",
-    title: "US-Bangla Domestic Saver",
-    perks: "20kg Baggage · Priority Check-in · Snack Box",
-    image:
-      "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=1200&q=80",
-    featured: true,
-  },
-  {
-    _id: "spot-2",
-    type: "Train",
-    price: 850,
-    schedule: "Jan 6, 01:30 PM",
-    quantity: 45,
-    from: "Dhaka",
-    to: "Chattogram",
-    title: "Suborno Express Snigdha",
-    perks: "AC Chair · Charging Port · Onboard Dining",
-    image:
-      "https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=1200&q=80",
-    featured: true,
-  },
-  {
-    _id: "spot-3",
-    type: "Plane",
-    price: 1120,
-    schedule: "Jan 13, 05:30 PM",
-    quantity: 18,
-    from: "Dhaka",
-    to: "Sylhet",
-    title: "Biman Bangladesh Flex",
-    perks: "20kg Baggage · Meal Included",
-    image:
-      "https://images.unsplash.com/photo-1542296332-2e4473faf563?auto=format&fit=crop&w=1200&q=80",
-    featured: true,
-  },
-];
 
 function formatUSD(amount) {
   const num = Number(amount || 0);
@@ -76,8 +35,30 @@ function formatUSD(amount) {
   }).format(num);
 }
 
+function normalizeType(rawType) {
+  const val = String(rawType || "Bus").trim().toLowerCase();
+  if (val === "plane" || val === "flight") return "Plane";
+  if (val === "train") return "Train";
+  if (val === "launch" || val === "ship") return "Launch";
+  return "Bus";
+}
+
+function formatSchedule(ticket) {
+  if (ticket?.schedule) return ticket.schedule;
+  const raw = ticket?.departureDateTime || ticket?.departureDate;
+  if (!raw) return "Daily Departure";
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 function TicketCard({ ticket, index }) {
-  const typeKey = ticket?.type || ticket?.transportType || "Bus";
+  const typeKey = normalizeType(ticket?.transportType || ticket?.type);
   const meta = TYPE_META[typeKey] || TYPE_META.Bus;
   const TypeIcon = meta.icon;
 
@@ -92,6 +73,10 @@ function TicketCard({ ticket, index }) {
   const ticketId = ticket?._id || ticket?.id || "";
   const href = ticketId ? `/tickets/${ticketId}` : "/tickets";
 
+  const perksText = Array.isArray(ticket?.perks)
+    ? ticket.perks.join(" · ")
+    : ticket?.perks || "AC Cabin · Priority Boarding · Instant E-Ticket";
+
   return (
     <motion.article
       initial={{ opacity: 0, y: 14 }}
@@ -100,21 +85,17 @@ function TicketCard({ ticket, index }) {
       onPointerMove={handlePointerMove}
       className="aurora-card group relative flex w-[310px] shrink-0 flex-col justify-between p-3.5 sm:w-[340px] lg:w-auto"
     >
-      {/* Top Spotlight Ribbon */}
       <div className="relative z-10 mb-2.5 flex items-center justify-between gap-2 px-1">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/25 bg-violet-500/10 px-3 py-1 text-[10px] font-black tracking-wider text-violet-800 uppercase dark:border-fuchsia-400/40 dark:bg-fuchsia-500/15 dark:text-fuchsia-200">
           <Sparkles className="h-3 w-3 text-amber-500 dark:text-amber-300" />
           Spotlight #{index + 1}
         </span>
 
-        {ticket?.featured !== false && (
-          <span className="text-[10px] font-extrabold tracking-widest text-amber-600 uppercase dark:text-amber-300">
-            Featured
-          </span>
-        )}
+        <span className="text-[10px] font-extrabold tracking-widest text-amber-600 uppercase dark:text-amber-300">
+          Featured
+        </span>
       </div>
 
-      {/* Media Block */}
       <div className="relative z-10 overflow-hidden rounded-2xl border border-slate-900/10 bg-slate-100 dark:border-white/10 dark:bg-slate-950">
         <img
           src={
@@ -128,7 +109,6 @@ function TicketCard({ ticket, index }) {
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-black/25 dark:from-[#09051a] dark:via-transparent dark:to-black/35" />
 
-        {/* Transport Pill */}
         <span
           className={cn(
             "absolute top-3 left-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-gradient-to-r px-3 py-1 text-xs font-extrabold text-white shadow-lg backdrop-blur-md",
@@ -139,16 +119,14 @@ function TicketCard({ ticket, index }) {
           {typeKey}
         </span>
 
-        {/* Price Pill (USD) */}
         <span className="absolute top-3 right-3 rounded-full border border-white/30 bg-slate-900/85 px-3 py-1 text-xs font-black text-amber-200 shadow-lg backdrop-blur-md dark:border-fuchsia-300/40 dark:bg-[#140a2e]/90 dark:text-fuchsia-200">
-          {formatUSD(ticket?.price)}
+          {formatUSD(ticket?.price ?? ticket?.fare)}
         </span>
 
-        {/* Schedule & Qty Strip */}
         <div className="absolute right-3 bottom-2.5 left-3 flex items-center justify-between gap-2 text-[11px] font-bold text-white">
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-2.5 py-0.5 backdrop-blur-md">
             <CalendarClock className="h-3 w-3 text-amber-300" />
-            {ticket?.schedule || ticket?.departureTime || "Daily Departure"}
+            {formatSchedule(ticket)}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/70 px-2.5 py-0.5 backdrop-blur-md">
             <PackageCheck className="h-3 w-3 text-teal-300" />
@@ -157,14 +135,13 @@ function TicketCard({ ticket, index }) {
         </div>
       </div>
 
-      {/* Details */}
       <div className="relative z-10 mt-3.5 flex flex-1 flex-col justify-between space-y-3 px-1">
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-violet-700 dark:text-fuchsia-300">
             <MapPin className="h-3.5 w-3.5 shrink-0 text-fuchsia-600 dark:text-fuchsia-400" />
             <span className="truncate">
-              {ticket?.from || ticket?.fromCity || "Dhaka"} →{" "}
-              {ticket?.to || ticket?.toCity || "Cox's Bazar"}
+              {ticket?.fromLocation || ticket?.from || "Dhaka"} →{" "}
+              {ticket?.toLocation || ticket?.to || "Cox's Bazar"}
             </span>
           </div>
 
@@ -173,7 +150,7 @@ function TicketCard({ ticket, index }) {
           </h3>
 
           <p className="line-clamp-1 text-xs text-slate-600 dark:text-slate-400">
-            {ticket?.perks || "AC Cabin · Priority Boarding · Instant E-Ticket"}
+            {perksText}
           </p>
         </div>
 
@@ -189,9 +166,39 @@ function TicketCard({ ticket, index }) {
   );
 }
 
-export default function AdvertisedTickets({ tickets = [] }) {
-  const list =
-    Array.isArray(tickets) && tickets.length > 0 ? tickets : FALLBACK_TICKETS;
+export default function AdvertisedTickets({ tickets: initialTickets = [] }) {
+  const [list, setList] = useState(
+    Array.isArray(initialTickets) ? initialTickets.slice(0, 6) : []
+  );
+
+  useEffect(() => {
+    if (Array.isArray(initialTickets) && initialTickets.length > 0) {
+      setList(initialTickets.slice(0, 6));
+      return;
+    }
+
+    let ignore = false;
+    async function loadAdvertised() {
+      try {
+        const res = await fetch(`${API_BASE}/api/tickets/advertised`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const raw = Array.isArray(data) ? data : data.tickets || data.data || [];
+        if (!ignore) setList(raw.slice(0, 6));
+      } catch (err) {
+        console.error("Failed to load advertised tickets:", err);
+      }
+    }
+
+    loadAdvertised();
+    return () => {
+      ignore = true;
+    };
+  }, [initialTickets]);
+
+  if (list.length === 0) return null;
 
   return (
     <MotionConfig reducedMotion="user">

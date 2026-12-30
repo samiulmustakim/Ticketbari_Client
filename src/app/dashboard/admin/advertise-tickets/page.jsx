@@ -55,7 +55,6 @@ export default function AdvertiseTicketsPage() {
   const [isDark, setIsDark] = useState(true);
   const containerRef = useRef(null);
 
-  // Keep local theme state synced with Navbar/Root toggle (class, data-theme, storage)
   useEffect(() => {
     setIsDark(readIsDarkTheme());
 
@@ -93,6 +92,7 @@ export default function AdvertiseTicketsPage() {
       const token = getStoredToken();
       const res = await fetch(`${API_BASE}/api/admin/tickets`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
         cache: "no-store",
       });
 
@@ -103,7 +103,9 @@ export default function AdvertiseTicketsPage() {
 
       const raw = Array.isArray(data) ? data : data.tickets || data.data || [];
       const approved = raw.filter(
-        (t) => (t.status || "approved").toLowerCase() === "approved"
+        (t) =>
+          String(t.verificationStatus || t.status || "").toLowerCase() ===
+          "approved"
       );
 
       setTickets(approved);
@@ -145,6 +147,8 @@ export default function AdvertiseTicketsPage() {
     setSaving(true);
     setNotice(null);
 
+    const payloadIds = selectedIds.slice(0, MAX_ADS);
+
     try {
       const token = getStoredToken();
       const res = await fetch(`${API_BASE}/api/admin/tickets/advertise`, {
@@ -153,17 +157,34 @@ export default function AdvertiseTicketsPage() {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ ticketIds: selectedIds.slice(0, MAX_ADS) }),
+        credentials: "include",
+        body: JSON.stringify({ ticketIds: payloadIds }),
       });
 
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.message || "Failed to save featured tickets.");
+        throw new Error(
+          data?.message || `Failed to save featured tickets (${res.status})`
+        );
       }
+
+      const savedIds = Array.isArray(data?.tickets)
+        ? data.tickets.slice(0, MAX_ADS).map((t) => t._id)
+        : Array.isArray(data?.ticketIds)
+          ? data.ticketIds.slice(0, MAX_ADS)
+          : payloadIds;
+
+      setSelectedIds(savedIds);
+      setTickets((prev) =>
+        prev.map((t) => ({
+          ...t,
+          isAdvertised: savedIds.includes(t._id),
+        }))
+      );
 
       setNotice({
         type: "success",
-        text: `Saved ${selectedIds.length} of ${MAX_ADS} featured tickets.`,
+        text: `Saved ${savedIds.length} of ${MAX_ADS} featured tickets.`,
       });
     } catch (err) {
       setNotice({
@@ -188,11 +209,13 @@ export default function AdvertiseTicketsPage() {
     return tickets.filter((t) => {
       const mode = String(t.transportType || t.type || "all").toLowerCase();
       const modeOk = modeFilter === "all" || mode === modeFilter;
+      const fromText = t.fromLocation || t.from || "";
+      const toText = t.toLocation || t.to || "";
       const textOk =
         !q ||
         String(t.title || "").toLowerCase().includes(q) ||
-        String(t.from || "").toLowerCase().includes(q) ||
-        String(t.to || "").toLowerCase().includes(q) ||
+        String(fromText).toLowerCase().includes(q) ||
+        String(toText).toLowerCase().includes(q) ||
         String(t.vendorName || t.vendorEmail || "").toLowerCase().includes(q);
       return modeOk && textOk;
     });
@@ -211,7 +234,6 @@ export default function AdvertiseTicketsPage() {
             : "border-violet-200/90 bg-[#f7f5ff] text-slate-900 shadow-sm"
         )}
       >
-        {/* Subtle Aurora Glow */}
         <div
           className={cn(
             "pointer-events-none absolute -top-28 left-1/4 h-72 w-72 rounded-full blur-3xl",
@@ -225,7 +247,6 @@ export default function AdvertiseTicketsPage() {
           )}
         />
 
-        {/* Header */}
         <header
           className={cn(
             "relative z-10 flex flex-col justify-between gap-4 border-b pb-5 md:flex-row md:items-end",
@@ -261,7 +282,8 @@ export default function AdvertiseTicketsPage() {
                 isDark ? "text-slate-400" : "text-slate-600"
               )}
             >
-              Select up to {MAX_ADS} approved tickets to display in the landing page showcase.
+              Select up to {MAX_ADS} approved tickets to display in the landing
+              page showcase.
             </p>
           </div>
 
@@ -302,7 +324,6 @@ export default function AdvertiseTicketsPage() {
           </div>
         </header>
 
-        {/* Notice */}
         <AnimatePresence>
           {notice && (
             <motion.div
@@ -330,9 +351,7 @@ export default function AdvertiseTicketsPage() {
           )}
         </AnimatePresence>
 
-        {/* Split Layout */}
         <div className="relative z-10 mt-6 grid gap-6 lg:grid-cols-12">
-          {/* Left: Featured Slots */}
           <aside className="lg:col-span-4">
             <div
               className={cn(
@@ -427,7 +446,8 @@ export default function AdvertiseTicketsPage() {
                             isDark ? "text-slate-400" : "text-slate-500"
                           )}
                         >
-                          {item.from} → {item.to}
+                          {item.fromLocation || item.from} →{" "}
+                          {item.toLocation || item.to}
                         </p>
                       </div>
                       <button
@@ -450,7 +470,6 @@ export default function AdvertiseTicketsPage() {
             </div>
           </aside>
 
-          {/* Right: Filter + Ticket List */}
           <div className="space-y-4 lg:col-span-8">
             <div
               className={cn(
@@ -581,9 +600,9 @@ export default function AdvertiseTicketsPage() {
                             )}
                           >
                             <span className="inline-flex items-center gap-1">
-                              {ticket.from || "Origin"}
+                              {ticket.fromLocation || ticket.from || "Origin"}
                               <ArrowRight className="h-3 w-3" />
-                              {ticket.to || "Destination"}
+                              {ticket.toLocation || ticket.to || "Destination"}
                             </span>
                             <span>·</span>
                             <span>

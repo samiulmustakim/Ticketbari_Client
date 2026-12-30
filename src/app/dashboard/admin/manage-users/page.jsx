@@ -48,9 +48,8 @@ export default function ManageUsersPage() {
     try {
       const token = getStoredToken();
       const res = await fetch(`${API_BASE}/api/admin/users`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
         cache: "no-store",
       });
 
@@ -85,8 +84,9 @@ export default function ManageUsersPage() {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
+        credentials: "include",
         body: JSON.stringify({ role: nextRole }),
       });
 
@@ -120,8 +120,9 @@ export default function ManageUsersPage() {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
+          credentials: "include",
           body: JSON.stringify({ status: nextStatus }),
         }
       );
@@ -161,18 +162,19 @@ export default function ManageUsersPage() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="space-y-6 rounded-3xl bg-white/85 p-4 text-slate-900 sm:p-6 dark:bg-[#09051a]/75 dark:text-slate-100">
+      <div className="w-full max-w-full space-y-5 overflow-x-clip rounded-3xl bg-white/85 p-3.5 text-slate-900 sm:space-y-6 sm:p-6 dark:bg-[#09051a]/75 dark:text-slate-100">
+        {/* Header */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-wrap items-center justify-between gap-3"
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
         >
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-violet-600 dark:text-fuchsia-300">
               Access Control
             </p>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white md:text-3xl">
+            <h1 className="text-2xl font-black tracking-tight text-slate-900 md:text-3xl dark:text-white">
               Manage <span className="text-gradient-aurora">Users</span>
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -185,7 +187,7 @@ export default function ManageUsersPage() {
             whileTap={{ scale: 0.96 }}
             onClick={fetchUsers}
             disabled={loading}
-            className="aurora-card inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-800 transition disabled:opacity-50 dark:text-slate-200"
+            className="aurora-card inline-flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold text-slate-800 transition disabled:opacity-50 sm:w-auto dark:text-slate-200"
           >
             <RefreshCw
               className={cn(
@@ -197,19 +199,20 @@ export default function ManageUsersPage() {
           </motion.button>
         </motion.div>
 
-        <div className="aurora-card flex flex-wrap items-center gap-3 p-4">
-          <div className="relative z-10 min-w-[220px] flex-1">
+        {/* Search & Filter */}
+        <div className="aurora-card flex flex-col gap-3 p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:p-4">
+          <div className="relative z-10 w-full min-w-0 flex-1 sm:min-w-[220px]">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-violet-500 dark:text-fuchsia-400" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search by name, email, or role..."
-              className="w-full rounded-2xl border border-slate-900/15 bg-white/90 py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:outline-none focus:ring-2 focus:ring-violet-500/25 dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
+              className="w-full rounded-2xl border border-slate-900/15 bg-white/90 py-2.5 pr-4 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/25 focus:outline-none dark:border-white/15 dark:bg-slate-950/75 dark:text-white dark:focus:border-fuchsia-400"
             />
           </div>
 
-          <div className="relative z-10 flex items-center gap-1.5">
+          <div className="relative z-10 flex w-full flex-wrap items-center gap-1.5 sm:w-auto">
             {["all", "user", "vendor", "admin"].map((role) => {
               const active = roleFilter === role;
               return (
@@ -218,7 +221,7 @@ export default function ManageUsersPage() {
                   type="button"
                   onClick={() => setRoleFilter(role)}
                   className={cn(
-                    "relative rounded-xl px-3.5 py-2 text-xs font-bold capitalize transition-colors",
+                    "relative flex-1 rounded-xl px-3 py-2 text-xs font-bold capitalize transition-colors sm:flex-none sm:px-3.5",
                     active
                       ? "text-white"
                       : "bg-slate-900/[0.05] text-slate-700 hover:text-slate-950 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:text-white"
@@ -242,6 +245,7 @@ export default function ManageUsersPage() {
           </div>
         </div>
 
+        {/* Notices */}
         <AnimatePresence>
           {error && (
             <motion.div
@@ -266,13 +270,96 @@ export default function ManageUsersPage() {
           )}
         </AnimatePresence>
 
+        {/* Mobile Cards (< md) */}
+        <div className="space-y-3 md:hidden">
+          {loading ? (
+            <div className="aurora-card rounded-2xl bg-white/95 px-4 py-10 text-center text-sm text-slate-500 dark:bg-[#100a24]/85 dark:text-slate-400">
+              Loading users...
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="aurora-card rounded-2xl bg-white/95 px-4 py-10 text-center text-sm text-slate-500 dark:bg-[#100a24]/85 dark:text-slate-400">
+              No users found.
+            </div>
+          ) : (
+            filteredUsers.map((user) => {
+              const isBlocked = user.status === "blocked";
+              const isBusy = busyId === user._id;
+
+              return (
+                <div
+                  key={user._id}
+                  className="aurora-card space-y-3 rounded-2xl bg-white/95 p-4 dark:bg-[#100a24]/85"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-slate-900 dark:text-white">
+                        {user.name || "Unnamed User"}
+                      </p>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {user.email}
+                      </p>
+                    </div>
+
+                    <span
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold",
+                        isBlocked
+                          ? "border-rose-500/35 bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                          : "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                      )}
+                    >
+                      {isBlocked ? (
+                        <UserX className="h-3 w-3" />
+                      ) : (
+                        <CheckCircle2 className="h-3 w-3" />
+                      )}
+                      {isBlocked ? "blocked" : "active"}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <select
+                      value={user.role || "user"}
+                      disabled={isBusy}
+                      onChange={(e) =>
+                        handleRoleChange(user._id, e.target.value)
+                      }
+                      className="min-w-0 flex-1 rounded-xl border border-slate-900/15 bg-white px-3 py-2 text-xs font-semibold text-slate-900 focus:border-violet-500 focus:outline-none disabled:opacity-50 dark:border-white/15 dark:bg-slate-950/80 dark:text-white dark:focus:border-fuchsia-400"
+                    >
+                      <option value="user">user</option>
+                      <option value="vendor">vendor</option>
+                      <option value="admin">admin</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleStatusToggle(user)}
+                      className={cn(
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition disabled:opacity-50",
+                        isBlocked
+                          ? "bg-emerald-500/20 text-emerald-700 hover:bg-emerald-500/30 dark:text-emerald-300"
+                          : "bg-rose-500/20 text-rose-700 hover:bg-rose-500/30 dark:text-rose-300"
+                      )}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {isBusy ? "Saving..." : isBlocked ? "Unblock" : "Block"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Desktop Table (>= md) */}
         <div
           ref={tableRef}
           onMouseMove={handleMouseMove}
-          className="aurora-card overflow-x-auto bg-white/95 dark:bg-[#100a24]/85"
+          className="aurora-card hidden overflow-x-auto bg-white/95 md:block dark:bg-[#100a24]/85"
         >
           <table className="relative z-10 w-full text-left text-sm">
-            <thead className="border-b border-slate-900/10 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:border-white/10 dark:text-slate-400">
+            <thead className="border-b border-slate-900/10 text-[11px] font-extrabold tracking-wider text-slate-500 uppercase dark:border-white/10 dark:text-slate-400">
               <tr>
                 <th className="px-5 py-4">User</th>
                 <th className="px-5 py-4">Role</th>
@@ -300,19 +387,13 @@ export default function ManageUsersPage() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user, idx) => {
+                filteredUsers.map((user) => {
                   const isBlocked = user.status === "blocked";
                   const isBusy = busyId === user._id;
 
                   return (
-                    <motion.tr
+                    <tr
                       key={user._id}
-                      initial={{ opacity: 0, y: 18 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.35,
-                        delay: Math.min(idx * 0.04, 0.25),
-                      }}
                       className="transition-colors hover:bg-violet-500/[0.05] dark:hover:bg-fuchsia-500/[0.06]"
                     >
                       <td className="px-5 py-4">
@@ -378,7 +459,7 @@ export default function ManageUsersPage() {
                               : "Block"}
                         </motion.button>
                       </td>
-                    </motion.tr>
+                    </tr>
                   );
                 })
               )}
