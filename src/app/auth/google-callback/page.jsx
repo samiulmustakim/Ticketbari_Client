@@ -1,16 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 
 export default function GoogleCallbackPage() {
   const router = useRouter();
-  const auth = useAuth();
+  const { persistAuth, setAuthSession, getDashboardPath } = useAuth();
   const [error, setError] = useState("");
+  const ranRef = useRef(false);
 
   useEffect(() => {
+    if (ranRef.current) return;
+    ranRef.current = true;
+
     let active = true;
 
     async function finishGoogleLogin() {
@@ -26,23 +30,32 @@ export default function GoogleCallbackPage() {
           throw new Error(data?.error || "Google login sync failed.");
         }
 
-        const user = data?.user || data;
-        const token = data?.token || data?.accessToken || "";
+        const user = data?.user || data?.data?.user || data;
+        const token =
+          data?.token ||
+          data?.accessToken ||
+          data?.jwt ||
+          data?.data?.token ||
+          "";
 
         if (typeof window !== "undefined") {
-          if (user) localStorage.setItem("ticketbari_user", JSON.stringify(user));
-          if (token) localStorage.setItem("ticketbari_token", token);
+          if (user?.email) {
+            localStorage.setItem("ticketbari_user", JSON.stringify(user));
+          }
+          if (token) {
+            localStorage.setItem("ticketbari_token", token);
+          }
         }
 
-        if (typeof auth?.persistAuth === "function") {
-          auth.persistAuth(user, token);
-        } else if (typeof auth?.setAuthSession === "function") {
-          auth.setAuthSession({ user, token });
+        if (typeof persistAuth === "function") {
+          persistAuth(user, token || undefined);
+        } else if (typeof setAuthSession === "function") {
+          setAuthSession({ user, token });
         }
 
         const nextPath =
-          typeof auth?.getDashboardPath === "function"
-            ? auth.getDashboardPath(user?.role)
+          typeof getDashboardPath === "function"
+            ? getDashboardPath(user?.role)
             : "/";
 
         if (active) {
@@ -60,7 +73,7 @@ export default function GoogleCallbackPage() {
     return () => {
       active = false;
     };
-  }, [router, auth]);
+  }, [router, persistAuth, setAuthSession, getDashboardPath]);
 
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 px-4 text-center">

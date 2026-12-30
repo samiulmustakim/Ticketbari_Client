@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { CreditCard, MapPin } from "lucide-react";
 import api from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import Countdown from "@/components/Countdown";
 import StripePayModal from "@/components/StripePayModal";
 import { cn } from "@/lib/utils";
@@ -104,25 +105,42 @@ function BookingCard({ booking, index, onPay }) {
 }
 
 export default function MyBookedTicketsPage() {
+  const { user, token, loading: authLoading } = useAuth();
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedBooking, setSelectedBooking] = useState(null);
 
-  const loadBookings = async () => {
+  const loadBookings = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await api.get("/api/bookings/mine");
-      setBookings(data.bookings || []);
+      const savedToken =
+        token ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("ticketbari_token") ||
+            localStorage.getItem("token") ||
+            localStorage.getItem("accessToken")
+          : "");
+
+      const { data } = await api.get("/api/bookings/mine", {
+        headers: savedToken ? { Authorization: `Bearer ${savedToken}` } : {},
+      });
+      setBookings(data?.bookings || (Array.isArray(data) ? data : []));
     } catch {
       setBookings([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setBookings([]);
+      setLoading(false);
+      return;
+    }
     loadBookings();
-  }, []);
+  }, [authLoading, user, loadBookings]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -144,7 +162,7 @@ export default function MyBookedTicketsPage() {
           </p>
         </motion.div>
 
-        {loading ? (
+        {authLoading || loading ? (
           <div className="flex justify-center py-14">
             <div className="h-9 w-9 animate-spin rounded-full border-4 border-fuchsia-500 border-t-transparent" />
           </div>

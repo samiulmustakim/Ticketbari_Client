@@ -56,7 +56,11 @@ function KineticWord({ text, hovered = false, className = "" }) {
   );
 }
 
-function OrbitingRim({ children, roundedClass = "rounded-[2rem]", className = "" }) {
+function OrbitingRim({
+  children,
+  roundedClass = "rounded-[2rem]",
+  className = "",
+}) {
   const ref = useRef(null);
   const [glow, setGlow] = useState({ x: 50, y: 50, active: false });
 
@@ -152,11 +156,12 @@ export default function NotFoundPage() {
               </motion.div>
 
               <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                এই রুটটি TicketBari-তে পাওয়া যায়নি। লগইন বা পারমিশনের সমস্যা নয়—এটি একটি
+                This route could not be found on TicketBari. It is not a login or
+                permission issue—
                 <span className="mx-1 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-fuchsia-200">
                   {pathname || "/unknown"}
                 </span>
-                invalid route।
+                is an invalid route.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
