@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export default function TicketBariLogo({
-  size = 38,
+  size = 36,
   pulseKey = 0,
   className = "",
 }) {
@@ -23,7 +23,7 @@ export default function TicketBariLogo({
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       style={{ width: size, height: size }}
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center select-none",
+        "relative inline-flex shrink-0 items-center justify-center rounded-xl bg-slate-900/5 text-slate-900 dark:bg-white/5 dark:text-white select-none",
         className
       )}
     >
@@ -43,25 +43,23 @@ export default function TicketBariLogo({
             y2="50"
             gradientUnits="userSpaceOnUse"
           >
-            <stop offset="0%" stopColor="#f43f5e" />
-            <stop offset="55%" stopColor="#a855f7" />
-            <stop offset="100%" stopColor="#2dd4bf" />
+            <stop offset="0%" stopColor="#e11d48" />
+            <stop offset="55%" stopColor="#7c3aed" />
+            <stop offset="100%" stopColor="#0d9488" />
           </linearGradient>
         </defs>
 
-        {/* Minimal perforated ticket silhouette */}
         <path
           d="M12 21C12 18.7909 13.7909 17 16 17H48C50.2091 17 52 18.7909 52 21V27C49.2386 27 47 29.2386 47 32C47 34.7614 49.2386 37 52 37V43C52 45.2091 50.2091 47 48 47H16C13.7909 47 12 45.2091 12 43V37C14.7614 37 17 34.7614 17 32C17 29.2386 14.7614 27 12 27V21Z"
           stroke={`url(#${gradId})`}
-          strokeWidth="3.2"
+          strokeWidth="3.4"
           strokeLinejoin="round"
         />
 
-        {/* Route departure -> arrival arrow inside pass */}
         <path
           d="M23 32H41M35.5 26.5L41 32L35.5 37.5"
-          stroke="#ffffff"
-          strokeWidth="3.4"
+          stroke="currentColor"
+          strokeWidth="3.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />

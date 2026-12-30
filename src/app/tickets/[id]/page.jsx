@@ -28,6 +28,15 @@ const API_BASE = (
 ).replace(/\/+$/, "");
 const DEFAULT_TICKET_IMG = "https://i.ibb.co/4pDNDk1/avatar.png";
 
+function formatUSD(amount) {
+  const num = Number(amount || 0);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: num % 1 === 0 ? 0 : 2,
+  }).format(num);
+}
+
 function getStoredToken(contextToken, contextUser) {
   const candidates = [contextToken, contextUser?.token];
 
@@ -332,6 +341,8 @@ export default function TicketDetailsPage() {
     return Number.isNaN(d.getTime()) ? String(raw) : d.toLocaleString("en-GB");
   })();
 
+  const totalPrice = unitPrice * Math.max(1, Number(bookingQty) || 1);
+
   return (
     <MotionConfig reducedMotion="user">
       <section className="mx-auto max-w-6xl space-y-6 px-4 py-12">
@@ -398,7 +409,7 @@ export default function TicketDetailsPage() {
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-white/80">
                     Per Seat
                   </p>
-                  <p className="text-xl font-black">৳{unitPrice}</p>
+                  <p className="text-xl font-black">{formatUSD(unitPrice)}</p>
                 </div>
               </div>
 
@@ -576,7 +587,7 @@ export default function TicketDetailsPage() {
                       Total Price
                     </span>
                     <strong className="text-gradient-aurora text-xl font-black">
-                      ৳{unitPrice * Math.max(1, Number(bookingQty) || 1)}
+                      {formatUSD(totalPrice)}
                     </strong>
                   </div>
 

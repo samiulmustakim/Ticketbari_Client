@@ -57,7 +57,10 @@ function SpotlightSidebar({ children, className }) {
     <aside
       ref={ref}
       onMouseMove={handleMouseMove}
-      className={cn("aurora-card p-4", className)}
+      className={cn(
+        "aurora-card bg-white/95 p-4 dark:bg-slate-950/85",
+        className
+      )}
     >
       <div className="relative z-10">{children}</div>
     </aside>
@@ -95,12 +98,12 @@ export default function DashboardShell({ requiredRole, children }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 py-28">
+      <div className="mx-auto flex max-w-7xl flex-col items-center justify-center gap-4 px-4 py-28 sm:px-6 lg:px-8">
         <div className="relative h-12 w-12">
-          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-fuchsia-500 via-violet-500 to-teal-400 opacity-35 blur-md animate-pulse" />
-          <div className="h-12 w-12 rounded-full border-4 border-fuchsia-500/80 border-t-transparent animate-spin" />
+          <div className="absolute inset-0 animate-pulse rounded-full bg-gradient-to-tr from-fuchsia-500 via-violet-500 to-teal-400 opacity-35 blur-md" />
+          <div className="h-12 w-12 animate-spin rounded-full border-4 border-fuchsia-500/80 border-t-transparent" />
         </div>
-        <span className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">
+        <span className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-600 dark:text-slate-400">
           Synchronizing Workspace
         </span>
       </div>
@@ -114,7 +117,7 @@ export default function DashboardShell({ requiredRole, children }) {
   if (normalizedRequired && normalizedRole !== normalizedRequired) {
     return (
       <div className="flex justify-center py-24">
-        <div className="h-10 w-10 rounded-full border-4 border-fuchsia-500 border-t-transparent animate-spin" />
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-fuchsia-500 border-t-transparent" />
       </div>
     );
   }
@@ -123,22 +126,22 @@ export default function DashboardShell({ requiredRole, children }) {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="aurora-card flex items-center justify-between px-4 py-3 lg:hidden"
+          className="aurora-card flex items-center justify-between bg-white/95 px-4 py-3 dark:bg-slate-950/85 lg:hidden"
         >
           <div className="relative z-10 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-violet-600 dark:text-fuchsia-400" />
-            <span className="text-sm font-bold capitalize text-gradient-aurora">
+            <Sparkles className="h-4 w-4 text-violet-700 dark:text-fuchsia-400" />
+            <span className="text-gradient-aurora text-sm font-bold capitalize">
               {normalizedRole} Dashboard
             </span>
           </div>
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
-            className="relative z-10 rounded-xl border border-slate-900/15 bg-white/80 p-2 text-slate-800 transition hover:border-violet-500/50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:border-fuchsia-400/60"
+            className="relative z-10 rounded-xl border border-slate-900/15 bg-white p-2 text-slate-800 transition hover:border-violet-500/50 dark:border-white/15 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-fuchsia-400/60"
           >
             {open ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -172,31 +175,21 @@ export default function DashboardShell({ requiredRole, children }) {
                   href={item.href}
                   onClick={() => setOpen(false)}
                   className={cn(
-                    "group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+                    "group relative flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-colors",
                     active
-                      ? "text-white"
-                      : "text-slate-700 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
+                      ? "bg-gradient-to-r from-fuchsia-600 via-violet-600 to-indigo-600 text-white shadow-[0_10px_28px_-8px_rgba(168,85,247,0.75)]"
+                      : "text-slate-700 hover:bg-slate-900/[0.05] hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.07] dark:hover:text-white"
                   )}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="dashboard-active-pill"
-                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-2xl bg-gradient-to-r from-fuchsia-600 via-violet-600 to-indigo-600 shadow-[0_10px_28px_-8px_rgba(168,85,247,0.75)]"
-                    />
-                  )}
-                  {!active && (
-                    <span className="absolute inset-0 rounded-2xl bg-slate-900/0 transition-colors duration-200 group-hover:bg-slate-900/[0.04] dark:bg-white/0 dark:group-hover:bg-white/[0.06]" />
-                  )}
                   <Icon
                     className={cn(
-                      "relative z-10 h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110",
+                      "h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110",
                       active
                         ? "text-amber-200"
-                        : "text-violet-600/85 dark:text-fuchsia-300/80"
+                        : "text-violet-700 dark:text-fuchsia-300"
                     )}
                   />
-                  <span className="relative z-10 truncate">{item.label}</span>
+                  <span className="truncate">{item.label}</span>
                 </Link>
               );
             })}
@@ -206,11 +199,11 @@ export default function DashboardShell({ requiredRole, children }) {
         <AnimatePresence mode="wait">
           <motion.div
             key={pathname}
-            initial={{ opacity: 0, y: 14, filter: "blur(6px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: -8, filter: "blur(4px)" }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-6 lg:col-span-9"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="min-w-0 space-y-6 lg:col-span-9"
           >
             {children}
           </motion.div>

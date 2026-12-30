@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import { CreditCard, MapPin } from "lucide-react";
 import api from "@/lib/api";
-import DashboardShell from "@/components/DashboardShell";
 import Countdown from "@/components/Countdown";
 import StripePayModal from "@/components/StripePayModal";
 import { cn } from "@/lib/utils";
@@ -24,6 +23,7 @@ function BookingCard({ booking, index, onPay }) {
   const cardRef = useRef(null);
   const expired = new Date(booking.departureDateTime) <= new Date();
   const canPay = booking.status === "accepted" && !expired;
+  const showCountdown = booking.status !== "rejected";
 
   const handleMouseMove = (e) => {
     const el = cardRef.current;
@@ -74,14 +74,16 @@ function BookingCard({ booking, index, onPay }) {
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Departure: {new Date(booking.departureDateTime).toLocaleString()}
           </p>
-          <div className="flex items-center justify-between pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <span className="text-sm text-slate-700 dark:text-slate-300">
               Qty: <strong>{booking.bookingQuantity}</strong> • Total:{" "}
               <strong className="text-violet-700 dark:text-fuchsia-300">
                 ${booking.totalPrice}
               </strong>
             </span>
-            <Countdown targetDate={booking.departureDateTime} compact />
+            {showCountdown && (
+              <Countdown targetDate={booking.departureDateTime} compact />
+            )}
           </div>
         </div>
 
@@ -123,59 +125,57 @@ export default function MyBookedTicketsPage() {
   }, []);
 
   return (
-    <DashboardShell requiredRole="user">
-      <MotionConfig reducedMotion="user">
-        <div className="space-y-6">
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-violet-600 dark:text-fuchsia-300">
-              Reservations
-            </p>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white md:text-3xl">
-              My Booked <span className="text-gradient-aurora">Tickets</span>
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Pay once your booking is accepted by the vendor and before
-              departure.
-            </p>
-          </motion.div>
+    <MotionConfig reducedMotion="user">
+      <div className="space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <p className="text-xs font-extrabold uppercase tracking-[0.22em] text-violet-600 dark:text-fuchsia-300">
+            Reservations
+          </p>
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 dark:text-white md:text-3xl">
+            My Booked <span className="text-gradient-aurora">Tickets</span>
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Pay once your booking is accepted by the vendor and before
+            departure.
+          </p>
+        </motion.div>
 
-          {loading ? (
-            <div className="flex justify-center py-14">
-              <div className="h-9 w-9 animate-spin rounded-full border-4 border-fuchsia-500 border-t-transparent" />
-            </div>
-          ) : bookings.length === 0 ? (
-            <div className="aurora-card p-10 text-center text-slate-500 dark:text-slate-400">
-              You have no bookings yet.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              {bookings.map((b, idx) => (
-                <BookingCard
-                  key={b._id}
-                  booking={b}
-                  index={idx}
-                  onPay={setSelectedBooking}
-                />
-              ))}
-            </div>
-          )}
+        {loading ? (
+          <div className="flex justify-center py-14">
+            <div className="h-9 w-9 animate-spin rounded-full border-4 border-fuchsia-500 border-t-transparent" />
+          </div>
+        ) : bookings.length === 0 ? (
+          <div className="aurora-card p-10 text-center text-slate-500 dark:text-slate-400">
+            You have no bookings yet.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+            {bookings.map((b, idx) => (
+              <BookingCard
+                key={b._id}
+                booking={b}
+                index={idx}
+                onPay={setSelectedBooking}
+              />
+            ))}
+          </div>
+        )}
 
-          {selectedBooking && (
-            <StripePayModal
-              booking={selectedBooking}
-              onClose={() => setSelectedBooking(null)}
-              onSuccess={() => {
-                setSelectedBooking(null);
-                loadBookings();
-              }}
-            />
-          )}
-        </div>
-      </MotionConfig>
-    </DashboardShell>
+        {selectedBooking && (
+          <StripePayModal
+            booking={selectedBooking}
+            onClose={() => setSelectedBooking(null)}
+            onSuccess={() => {
+              setSelectedBooking(null);
+              loadBookings();
+            }}
+          />
+        )}
+      </div>
+    </MotionConfig>
   );
 }

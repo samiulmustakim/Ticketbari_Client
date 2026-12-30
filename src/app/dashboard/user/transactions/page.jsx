@@ -19,6 +19,15 @@ const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
 
+function formatUSD(amount) {
+  const num = Number(amount || 0);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: num % 1 === 0 ? 0 : 2,
+  }).format(num);
+}
+
 function formatPaymentDate(value) {
   if (!value) return "—";
   const d = new Date(value);
@@ -229,7 +238,7 @@ export default function TransactionHistoryPage() {
                 Total Paid
               </p>
               <p className="text-gradient-aurora relative z-10 text-2xl font-black">
-                ৳{totalSpent}
+                {formatUSD(totalSpent)}
               </p>
             </div>
           </div>
@@ -309,7 +318,7 @@ export default function TransactionHistoryPage() {
                         {tx.ticketTitle}
                       </td>
                       <td className="px-5 py-3.5 font-extrabold text-slate-900 dark:text-white">
-                        ৳{tx.amount}
+                        {formatUSD(tx.amount)}
                       </td>
                       <td className="px-5 py-3.5 text-slate-600 dark:text-slate-300">
                         {formatPaymentDate(tx.paymentDate)}

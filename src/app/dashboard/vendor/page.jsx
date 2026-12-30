@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import {
   Store,
@@ -18,6 +19,15 @@ import { useAuth } from "@/context/AuthContext";
 const API_BASE = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
+
+function formatUSD(amount) {
+  const num = Number(amount || 0);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: num % 1 === 0 ? 0 : 2,
+  }).format(num);
+}
 
 function getStoredToken(contextToken) {
   const candidates = [contextToken];
@@ -75,12 +85,16 @@ function AuroraStatCard({ icon: Icon, label, value, highlight, index }) {
       onMouseMove={handleMouseMove}
       initial={{ opacity: 0, y: 24, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      transition={{ duration: 0.5, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
+      transition={{
+        duration: 0.5,
+        delay: index * 0.08,
+        ease: [0.22, 1, 0.36, 1],
+      }}
       whileHover={{ y: -5 }}
-      className="aurora-card space-y-1.5 p-5"
+      className="aurora-card space-y-1.5 bg-white/95 p-5 dark:bg-slate-950/75"
     >
-      <p className="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        <Icon className="h-4 w-4 text-violet-600 dark:text-fuchsia-400" />
+      <p className="relative z-10 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+        <Icon className="h-4 w-4 text-violet-700 dark:text-fuchsia-400" />
         {label}
       </p>
       <p
@@ -96,8 +110,9 @@ function AuroraStatCard({ icon: Icon, label, value, highlight, index }) {
   );
 }
 
-export default function VendorDashboardPage() {
-  const { user, token } = useAuth();
+export default function VendorRevenueOverviewPage() {
+  const router = useRouter();
+  const { user, token, loading: authLoading } = useAuth();
   const [stats, setStats] = useState({
     ticketsAdded: 0,
     ticketsSold: 0,
@@ -109,6 +124,14 @@ export default function VendorDashboardPage() {
   const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      router.replace("/login?redirect=/dashboard/vendor/revenue");
+    }
+  }, [authLoading, user, router]);
+
+  useEffect(() => {
+    if (authLoading || !user) return;
     let active = true;
 
     async function loadVendorOverview() {
@@ -136,27 +159,54 @@ export default function VendorDashboardPage() {
 
         if (!active) return;
 
-        const revData =
-          revRes.status === "fulfilled" && revRes.value.ok
-            ? revRes.value.data
-            : {};
-        const reqData =
-          reqRes.status === "fulfilled" && reqRes.value.ok
-            ? reqRes.value.data
-            : {};
+        const revFulfilled = revRes.status === "fulfilled";
+        const reqFulfilled = reqRes.status === "fulfilled";
 
-        const reqList = Array.isArray(reqData?.bookings) ? reqData.bookings : [];
+        const revData =
+          revFulfilled && revRes.value.ok ? revRes.value.data : {};
+        const reqData =
+          reqFulfilled && reqRes.value.ok ? reqRes.value.data : {};
+
+        const reqList = Array.isArray(reqData)
+          ? reqData
+          : Array.isArray(reqData?.bookings)
+            ? reqData.bookings
+            : Array.isArray(reqData?.data)
+              ? reqData.data
+              : [];
+
+        const revPayload = revData?.data || revData || {};
 
         setStats({
-          ticketsAdded: Number(revData?.totalTicketsAdded || 0),
-          ticketsSold: Number(revData?.totalTicketsSold || 0),
-          revenue: Number(revData?.totalRevenue || 0),
+          ticketsAdded: Number(revPayload?.totalTicketsAdded || 0),
+          ticketsSold: Number(revPayload?.totalTicketsSold || 0),
+          revenue: Number(revPayload?.totalRevenue || 0),
           requests: reqList.length,
         });
 
-        if (revRes.status === "rejected" && reqRes.status === "rejected") {
+        const statuses = [
+          revFulfilled ? revRes.value.status : null,
+          reqFulfilled ? reqRes.value.status : null,
+        ];
+
+        if (statuses.some((s) => s === 401 || s === 403)) {
+          setError(
+            "Vendor session expired or unauthorized. Please log in again."
+          );
+        } else if (!revFulfilled && !reqFulfilled) {
           setError(
             `Backend (${API_BASE}) থেকে রেসপন্স পাওয়া যায়নি। সার্ভার চালু আছে কি না চেক করুন।`
+          );
+        } else if (
+          revFulfilled &&
+          reqFulfilled &&
+          !revRes.value.ok &&
+          !reqRes.value.ok
+        ) {
+          setError(
+            revData?.message ||
+              reqData?.message ||
+              "Failed to load vendor revenue data."
           );
         }
       } catch (err) {
@@ -172,15 +222,19 @@ export default function VendorDashboardPage() {
     return () => {
       active = false;
     };
-  }, [token, reloadTick]);
+  }, [authLoading, user, token, reloadTick]);
 
-  if (loading) {
+  if (authLoading || loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-20 text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-center gap-2 py-20 text-slate-600 dark:text-slate-400">
         <Loader2 className="h-6 w-6 animate-spin text-fuchsia-500" />
-        <span className="text-sm font-semibold">Loading vendor dashboard...</span>
+        <span className="text-sm font-semibold">Loading revenue overview...</span>
       </div>
     );
+  }
+
+  if (!user) {
+    return null;
   }
 
   const quickLinks = [
@@ -189,14 +243,18 @@ export default function VendorDashboardPage() {
       label: "Add Ticket",
       icon: PlusCircle,
     },
-    { href: "/dashboard/vendor/my-tickets", label: "My Tickets" },
-    { href: "/dashboard/vendor/bookings", label: "Bookings" },
-    { href: "/dashboard/vendor/revenue", label: "Revenue" },
+    { href: "/dashboard/vendor/my-tickets", label: "My Tickets", icon: Ticket },
+    {
+      href: "/dashboard/vendor/bookings",
+      label: "Bookings",
+      icon: ClipboardList,
+    },
+    { href: "/dashboard/vendor/revenue", label: "Revenue", icon: BarChart3 },
   ];
 
   return (
     <MotionConfig reducedMotion="user">
-      <section className="space-y-6">
+      <section className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -205,8 +263,8 @@ export default function VendorDashboardPage() {
         >
           <div>
             <h1 className="flex items-center gap-2 text-2xl font-black tracking-tight text-slate-900 dark:text-white md:text-3xl">
-              <Store className="h-7 w-7 text-violet-600 dark:text-fuchsia-400" />
-              Vendor <span className="text-gradient-aurora">Dashboard</span>
+              <Store className="h-7 w-7 text-violet-700 dark:text-fuchsia-400" />
+              Revenue <span className="text-gradient-aurora">Overview</span>
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">
               Logged in as{" "}
@@ -221,14 +279,14 @@ export default function VendorDashboardPage() {
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={() => setReloadTick((n) => n + 1)}
-              className="aurora-card inline-flex items-center gap-1.5 rounded-2xl px-4 py-2 text-sm font-bold text-slate-800 transition dark:text-slate-200"
+              className="aurora-card inline-flex items-center gap-1.5 rounded-2xl bg-white/95 px-4 py-2 text-sm font-bold text-slate-900 transition dark:bg-slate-950/75 dark:text-slate-200"
             >
-              <RefreshCw className="relative z-10 h-4 w-4 text-violet-600 dark:text-fuchsia-300" />
+              <RefreshCw className="relative z-10 h-4 w-4 text-violet-700 dark:text-fuchsia-300" />
               <span className="relative z-10">Reload</span>
             </motion.button>
             <Link
               href="/dashboard/vendor/profile"
-              className="aurora-card rounded-2xl px-4 py-2 text-sm font-bold text-slate-800 transition hover:border-violet-500/40 dark:text-slate-200"
+              className="aurora-card rounded-2xl bg-white/95 px-4 py-2 text-sm font-bold text-slate-900 transition hover:border-violet-500/40 dark:bg-slate-950/75 dark:text-slate-200"
             >
               <span className="relative z-10">My Profile</span>
             </Link>
@@ -241,7 +299,7 @@ export default function VendorDashboardPage() {
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm font-semibold text-rose-600 dark:text-rose-300"
+              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm font-semibold text-rose-700 dark:text-rose-300"
             >
               {error}
             </motion.div>
@@ -270,7 +328,7 @@ export default function VendorDashboardPage() {
           <AuroraStatCard
             icon={BarChart3}
             label="Revenue"
-            value={`৳${stats.revenue}`}
+            value={formatUSD(stats.revenue)}
             highlight
             index={3}
           />
@@ -283,15 +341,15 @@ export default function VendorDashboardPage() {
               <Link
                 key={item.href}
                 href={item.href}
-                className="aurora-card group flex items-center justify-between rounded-2xl p-4 transition hover:-translate-y-0.5"
+                className="aurora-card group flex items-center justify-between rounded-2xl bg-white/95 p-4 transition hover:-translate-y-0.5 dark:bg-slate-950/75"
               >
                 <span className="relative z-10 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                   {Icon && (
-                    <Icon className="h-4 w-4 text-violet-600 dark:text-fuchsia-400" />
+                    <Icon className="h-4 w-4 text-violet-700 dark:text-fuchsia-400" />
                   )}
                   {item.label}
                 </span>
-                <ArrowRight className="relative z-10 h-4 w-4 text-violet-600 transition-transform group-hover:translate-x-1 dark:text-fuchsia-300" />
+                <ArrowRight className="relative z-10 h-4 w-4 text-violet-700 transition-transform group-hover:translate-x-1 dark:text-fuchsia-300" />
               </Link>
             );
           })}
